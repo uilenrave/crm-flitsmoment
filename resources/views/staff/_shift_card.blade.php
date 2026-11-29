@@ -46,8 +46,10 @@
                 </div>
                 @if($job->booking)
                     @include('staff._booking_details', ['b' => $job->booking, 'type' => $type])
+                    <a href="{{ route('staff.checklist', [$staff->public_token, $job->booking->id]) }}"
+                       style="display:flex;align-items:center;justify-content:center;gap:.4rem;margin-top:.55rem;padding:.7rem;background:#7c3aed;color:#fff;border-radius:.6rem;font-weight:700;font-size:.9rem;text-decoration:none;">📋 Open checklist →</a>
                 @else
-                    <div style="font-size:.85rem;color:#64748b;">📥 Laden op het depot ({{ $job->duration_minutes }} min)</div>
+                    <div style="font-size:.85rem;color:#64748b;">📥 Laden/lossen op het depot ({{ $job->duration_minutes }} min)</div>
                 @endif
             </div>
         @empty
@@ -89,5 +91,37 @@
                 </form>
             @endif
         </div>
+
+        {{-- Storing melden voor een photobooth uit deze shift --}}
+        @if(!empty($allBooths))
+        <div class="uren-section" style="margin-top:.75rem;">
+            <details>
+                <summary style="cursor:pointer;font-weight:700;color:#b45309;list-style:none;">⚠️ Storing melden</summary>
+                <form method="POST" action="{{ route('staff.portal.incident', $staff->public_token) }}" style="margin-top:.6rem;display:flex;flex-direction:column;gap:.5rem;">
+                    @csrf
+                    <input type="hidden" name="shift_id" value="{{ $shift->id }}">
+                    <input type="hidden" name="tab" value="{{ $tab ?? 'aankomend' }}">
+                    <div>
+                        <div style="font-size:.72rem;color:#64748b;margin-bottom:.2rem;">Welke photobooth?</div>
+                        <select name="booth" required style="width:100%;padding:.5rem .6rem;border:1px solid #e2e8f0;border-radius:.5rem;font-size:.9rem;background:#fff;">
+                            <option value="">Kies een photobooth…</option>
+                            @foreach($allBooths as $key => $label)
+                                <option value="{{ $key }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <div style="font-size:.72rem;color:#64748b;margin-bottom:.2rem;">Wat was er aan de hand?</div>
+                        <textarea name="note" required rows="2" placeholder="Korte notitie over de storing" style="width:100%;padding:.5rem .6rem;border:1px solid #e2e8f0;border-radius:.5rem;font-size:.9rem;resize:vertical;box-sizing:border-box;"></textarea>
+                    </div>
+                    <div>
+                        <div style="font-size:.72rem;color:#64748b;margin-bottom:.2rem;">Hoe is het opgelost? <span style="color:#94a3b8;">(mag leeg als het nog niet opgelost is)</span></div>
+                        <textarea name="resolution" rows="2" placeholder="Bijv. opnieuw opgestart, kabel vervangen…" style="width:100%;padding:.5rem .6rem;border:1px solid #e2e8f0;border-radius:.5rem;font-size:.9rem;resize:vertical;box-sizing:border-box;"></textarea>
+                    </div>
+                    <button type="submit" class="uren-btn" style="background:#f59e0b;">⚠️ Storing melden</button>
+                </form>
+            </details>
+        </div>
+        @endif
     </div>
 </div>

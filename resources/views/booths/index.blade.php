@@ -164,6 +164,18 @@
 </div>
 
 <div class="card" style="margin-bottom:1rem;">
+    <details>
+        <summary style="cursor:pointer;font-size:1rem;font-weight:600;">Standaard-instellingen voor alle boekingen</summary>
+        <p style="color:#64748b;font-size:.85rem;margin:.5rem 0 1rem;">Per boeking kun je hiervan afwijken, op de boekingspagina onder "Booth-instellingen".</p>
+        <form method="POST" action="{{ route('booths.defaults') }}">
+            @csrf
+            @include('booths._settings_fields', ['s' => $defaults])
+            <button type="submit" class="btn btn-primary" style="margin-top:1rem;">Standaard opslaan</button>
+        </form>
+    </details>
+</div>
+
+<div class="card" style="margin-bottom:1rem;">
     <h3 style="margin:0 0 .75rem 0;font-size:1rem;">Versies</h3>
     @if($releases->isEmpty())
         <p style="color:#64748b;margin:0;">Nog geen versies gepubliceerd.</p>

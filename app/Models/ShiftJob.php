@@ -28,7 +28,7 @@ class ShiftJob extends Model
         'afgeven'  => ['label' => 'Afgeven',  'icon' => '📦', 'default_minutes' => 30, 'booking_type' => 'to_go',        'time_field' => 'customer_pickup_at', 'location' => 'depot', 'legacy' => 'delivery'],
         'aannemen' => ['label' => 'Aannemen', 'icon' => '↩️', 'default_minutes' => 15, 'booking_type' => 'to_go',        'time_field' => 'customer_return_at', 'location' => 'depot', 'legacy' => 'pickup'],
         // Losse klus zonder boeking: laden op het depot (startlocatie)
-        'laden'    => ['label' => 'Laden',    'icon' => '📥', 'default_minutes' => 15, 'booking_type' => null,           'time_field' => null,                 'location' => 'depot', 'legacy' => null],
+        'laden'    => ['label' => 'Laden/lossen', 'icon' => '📥', 'default_minutes' => 15, 'booking_type' => null,           'time_field' => null,                 'location' => 'depot', 'legacy' => null],
     ];
 
     public function shift(): BelongsTo

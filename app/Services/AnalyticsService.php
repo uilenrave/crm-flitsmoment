@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\Asset;
 use App\Models\Booking;
 use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\Staff;
 use App\Models\StaffHours;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class AnalyticsService
 {
@@ -245,6 +247,78 @@ class AnalyticsService
             'total_revenue'  => $totalRevenue,
             'current_year'   => $currentYear,
             'default_years'  => $defaultYears,
+        ];
+    }
+
+    /**
+     * Omzet per producttype (asset-categorie) per kalenderjaar en per maand.
+     * Somt booking_items (prijs × aantal) van niet-geannuleerde boekingen, gegroepeerd op
+     * jaar/maand/categorie. Bedragen zijn incl. btw (zelfde basis als total_price) — de view
+     * rekent ze om naar excl./incl. via de btw-schakelaar. Regels zonder gekoppeld asset → "Overig".
+     */
+    public function getCategoryRevenue($accountId): array
+    {
+        $rows = DB::table('booking_items as bi')
+            ->join('bookings as b', 'b.id', '=', 'bi.booking_id')
+            ->leftJoin('assets as a', 'a.id', '=', 'bi.asset_id')
+            ->where('b.account_id', $accountId)
+            ->where('b.status', '!=', 'cancelled')
+            ->whereNotNull('b.event_date')
+            ->selectRaw('YEAR(b.event_date) AS yr, MONTH(b.event_date) AS mo, a.category AS cat, COALESCE(SUM(bi.price_snapshot * bi.quantity),0) AS sum_price')
+            ->groupBy('yr', 'mo', 'cat')
+            ->get();
+
+        $monthNames  = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Aug','Sep','Okt','Nov','Dec'];
+        $currentYear = now()->year;
+
+        $years = collect($rows)->pluck('yr')->map(fn ($y) => (int) $y)
+            ->push($currentYear)->push($currentYear - 1)
+            ->unique()->sort()->values()->all();
+
+        // Alleen categorieën tonen die daadwerkelijk omzet hebben, in een vaste volgorde.
+        $present  = collect($rows)->map(fn ($r) => $r->cat ?: 'overig')->unique();
+        $order    = ['photobooth', 'background', 'prop_box', 'extra', 'overig'];
+        $labels   = Asset::$categoryLabels + ['overig' => 'Overig'];
+        $palette  = [
+            'photobooth' => '#2563eb', 'background' => '#16a34a', 'prop_box' => '#db2777',
+            'extra' => '#f59e0b', 'overig' => '#64748b',
+        ];
+        $categories = [];
+        foreach ($order as $slug) {
+            if ($present->contains($slug)) $categories[$slug] = $labels[$slug] ?? ucfirst($slug);
+        }
+
+        $data = [];
+        $totals = [];
+        foreach ($years as $yr) {
+            foreach ($categories as $slug => $label) {
+                $data[$yr][$slug]   = array_fill(0, 12, 0.0);
+                $totals[$yr][$slug] = 0.0;
+            }
+            $totals[$yr]['__total'] = 0.0;
+        }
+
+        foreach ($rows as $r) {
+            $yr   = (int) $r->yr;
+            $slug = $r->cat ?: 'overig';
+            if (! isset($data[$yr][$slug])) continue;
+            $val  = round((float) $r->sum_price, 2);
+            $data[$yr][$slug][(int) $r->mo - 1] = $val;
+            $totals[$yr][$slug]     += $val;
+            $totals[$yr]['__total'] += $val;
+        }
+        foreach ($totals as $yr => $t) {
+            foreach ($t as $k => $v) $totals[$yr][$k] = round($v, 2);
+        }
+
+        return [
+            'labels'       => $monthNames,
+            'years'        => $years,
+            'categories'   => $categories,
+            'colors'       => array_intersect_key($palette, $categories),
+            'data'         => $data,
+            'totals'       => $totals,
+            'current_year' => $currentYear,
         ];
     }
 

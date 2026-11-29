@@ -24,11 +24,8 @@
     <div class="detail-icon">📇</div>
     <div class="detail-text">
         <div class="detail-label">Contactpersoon op locatie</div>
-        <strong>{{ $lcLabel }}</strong>
+        <strong>@if($b->location_contact_name){{ $b->location_contact_name }} <span style="font-weight:400;color:#64748b;">({{ $lcLabel }})</span>@else{{ $lcLabel }}@endif</strong>
         <br><a href="tel:{{ $b->location_contact_phone }}" style="color:#3b82f6;font-size:.85rem;">{{ $b->location_contact_phone }}</a>
-        @if($b->location_contact_email)
-        <br><a href="mailto:{{ $b->location_contact_email }}" style="color:#3b82f6;font-size:.85rem;">{{ $b->location_contact_email }}</a>
-        @endif
     </div>
 </div>
 @endif
@@ -110,10 +107,15 @@
 @endif
 
 {{-- Wat moet je meenemen — alleen bij bezorgen/afgeven --}}
-@if(in_array($type, ['delivery', 'handover']) && $b->items && $b->items->isNotEmpty())
+@if(in_array($type, ['delivery', 'handover']))
 @php
     $catIcons = ['photobooth' => '📷', 'background' => '🖼', 'prop_box' => '🎩', 'extra' => '✨'];
-    $itemsByCat = $b->items->filter(fn ($i) => $i->asset)->groupBy(fn ($i) => $i->asset->category);
+
+    // Boekingsregels die de bezorger mag zien (assets met "verbergen voor bezorger" eruit).
+    $deliverItems = $b->items
+        ? $b->items->filter(fn ($i) => $i->asset && ! $i->asset->hide_from_delivery)
+        : collect();
+    $itemsByCat   = $deliverItems->groupBy(fn ($i) => $i->asset->category);
 @endphp
 @if($itemsByCat->isNotEmpty())
 <div class="assets-block">
@@ -123,9 +125,16 @@
             @foreach($items as $it)
             <div class="asset-row">
                 <span class="icon">{{ $catIcons[$cat] ?? '📦' }}</span>
-                <span>{{ $it->asset->name }}@if($it->unit_number) — unit {{ $it->unit_number }}@endif</span>
+                <span>{{ $it->asset->name }}@if($it->unit_number) — {{ $it->asset->unitTag($it->unit_number) }}@endif</span>
                 @if($it->quantity > 1)<span class="qty">×{{ $it->quantity }}</span>@endif
             </div>
+            {{-- Meeneem-lijstje bij dit product (statief, verlengsnoer, …) --}}
+            @foreach($it->asset->loadItems() as $li)
+            <div class="asset-row" style="padding-left:1.6rem;color:#64748b;">
+                <span class="icon">↳</span>
+                <span>{{ $li }}</span>
+            </div>
+            @endforeach
             @endforeach
         @endforeach
     </div>

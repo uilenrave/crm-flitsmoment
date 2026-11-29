@@ -319,6 +319,24 @@ class MailTemplateSeeder extends Seeder
             ],
 
             [
+                'key'            => 'customer_strip_delivery_reminder',
+                'name'           => 'Fotostrip aanleveren herinnering (klant)',
+                'description'    => 'Handmatig te versturen vanaf het boekingenoverzicht: we hebben nog geen fotostrip ontvangen. Bevat {{aanlever_deadline}} (3 dagen voor de bezorgdatum, 12:00).',
+                'recipient_type' => 'customer',
+                'subject'        => '🎞️ We hebben je fotostrip-ontwerp nog niet ontvangen',
+                'body'           => $this->wrap('Fotostrip nog niet ontvangen', '
+<p>Hallo <strong>{{klant_voornaam}}</strong>,</p>
+<p>Je event op <strong>{{event_datum}}</strong> komt eraan! We hebben alleen je fotostrip-ontwerp nog niet ontvangen.</p>
+<p>Wil je je ontwerp (of de tekst/wensen voor je strip) uiterlijk <strong>{{aanlever_deadline}}</strong> aanleveren? Dan zorgen wij dat alles op tijd klaarstaat voor je event.</p>
+<p style="text-align:center;margin:28px 0;">
+  <a href="{{portal_link}}" style="background:#fcd34d;color:#78350f;padding:14px 32px;border-radius:8px;text-decoration:none;font-weight:700;font-size:16px;display:inline-block;">Fotostrip aanleveren</a>
+</p>
+<p>Lukt het niet op tijd of heb je een vraag? Laat het ons gerust weten.</p>
+<p>Met vriendelijke groet,<br><strong>{{bedrijf_naam}}</strong></p>
+                '),
+            ],
+
+            [
                 'key'            => 'admin_intake_completed',
                 'name'           => 'Intake compleet (admin)',
                 'description'    => 'Verstuurd als de klant de intake volledig heeft ingevuld.',

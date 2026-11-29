@@ -53,7 +53,7 @@ class ShiftController extends Controller
         $accountId = $this->accountId();
 
         $shifts = Shift::where('shift_date', $date)
-            ->with(['staff', 'staff2', 'jobs.booking', 'account'])
+            ->with(['staff', 'staff2', 'jobs.booking', 'account', 'signups.staff'])
             ->orderBy('start_at')
             ->orderBy('id')
             ->get();
@@ -171,6 +171,8 @@ class ShiftController extends Controller
                 'today'    => $cursor->isToday(),
                 'shifts'   => $dayShifts->filter(fn ($s) => $s->jobs_count > 0)->count(),
                 'open'     => $openByDay[$ds] ?? 0,
+                // Shift bestaat maar nog geen medewerker toegewezen, of staat nog open voor personeel
+                'needs_staff' => $dayShifts->contains(fn ($s) => is_null($s->staff_id) || $s->is_open),
             ];
             $cursor->addDay();
         }
@@ -333,17 +335,51 @@ class ShiftController extends Controller
     public function updateJob(Request $request, ShiftJob $job): JsonResponse
     {
         $data = $request->validate([
-            'duration_minutes' => ['required', 'integer', 'min:0', 'max:1440'],
+            'duration_minutes' => ['sometimes', 'integer', 'min:0', 'max:1440'],
+            // Afgesproken tijd van dit moment (bezorgen/ophalen/afgeven/aannemen). Alleen de
+            // tijd-van-de-dag; de datum van de boeking blijft staan.
+            'required_time'    => ['sometimes', 'nullable', 'date_format:H:i'],
         ]);
 
         $shift = $job->shift;
         abort_if(! $shift || $shift->account_id !== $this->accountId(), 404);
 
-        $job->update(['duration_minutes' => $data['duration_minutes']]);
+        if (array_key_exists('duration_minutes', $data)) {
+            $job->update(['duration_minutes' => $data['duration_minutes']]);
+        }
+
+        if (array_key_exists('required_time', $data) && ! empty($data['required_time'])) {
+            $this->applyJobRequiredTime($job, $data['required_time']);
+        }
+
         $shift->load('jobs.booking');
         $shift->recompute();
 
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Pas de afgesproken tijd van een klus aan door het bijbehorende tijdveld op de boeking te
+     * zetten (delivery_at / pickup_at / customer_pickup_at / customer_return_at). Alleen de tijd
+     * verandert; de bestaande datum van dat veld blijft behouden (val terug op event_date).
+     */
+    private function applyJobRequiredTime(ShiftJob $job, string $time): void
+    {
+        $field = $job->meta()['time_field'] ?? null;
+        if (! $field || ! $job->booking) {
+            return; // bv. "Laden/lossen" heeft geen tijdveld/boeking
+        }
+
+        $booking = $job->booking;
+        $base    = $booking->{$field} ?? $booking->event_date;
+        if (! $base) {
+            return; // geen datum om de tijd aan te hangen
+        }
+
+        [$h, $m] = array_map('intval', explode(':', $time));
+        $new = \Carbon\Carbon::parse($base)->setTime($h, $m, 0);
+
+        $booking->update([$field => $new]);
     }
 
     /** Forceer een verse route-berekening (negeer de reistijd-cache). */
@@ -354,5 +390,44 @@ class ShiftController extends Controller
         $shift->recompute();
 
         return response()->json(['ok' => true, 'total_minutes' => $shift->total_minutes]);
+    }
+
+    /** Zet een shift open voor personeel, of sluit 'm weer. Een volle shift kan niet open. */
+    public function toggleOpen(Shift $shift): JsonResponse
+    {
+        abort_if($shift->account_id !== $this->accountId(), 404);
+
+        if (! $shift->is_open && $shift->isFull()) {
+            return response()->json(['error' => 'Deze shift is al volledig bezet.'], 422);
+        }
+
+        $shift->update(['is_open' => ! $shift->is_open]);
+
+        return response()->json(['ok' => true, 'is_open' => $shift->is_open]);
+    }
+
+    /** Wijs een aangemelde medewerker toe aan een vrije plek op de shift. Sluit de shift als hij vol is. */
+    public function assignSignup(Request $request, Shift $shift): JsonResponse
+    {
+        abort_if($shift->account_id !== $this->accountId(), 404);
+
+        $data = $request->validate([
+            'staff_id' => ['required', 'integer', 'exists:staff,id'],
+        ]);
+
+        if (! $shift->assignStaffToFreeSlot((int) $data['staff_id'])) {
+            return response()->json(['error' => 'Geen vrije plek meer op deze shift.'], 422);
+        }
+
+        if ($shift->isFull()) {
+            $shift->is_open = false;   // vol → automatisch sluiten
+        }
+        $shift->save();
+
+        $shift->load('jobs.booking');
+        $shift->syncLegacyStaffAssignments();
+        $shift->recompute();
+
+        return response()->json(['ok' => true, 'is_full' => $shift->isFull()]);
     }
 }

@@ -8,7 +8,8 @@
 .assets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .75rem; margin-top: .5rem; }
 .asset-card { border: 2px solid #e2e8f0; border-radius: .5rem; padding: .875rem; cursor: pointer; transition: border-color .15s, background .15s; position: relative; }
 .asset-card:has(input:checked) { border-color: #2563eb; background: #eff6ff; }
-.asset-card input[type=checkbox] { position: absolute; opacity: 0; }
+.asset-card input[name$="[selected]"] { position: absolute; opacity: 0; }
+.asset-disc input[type=checkbox] { width: 15px; height: 15px; cursor: pointer; }
 .asset-card-name { font-weight: 600; font-size: .875rem; }
 .asset-card-price { font-size: .8rem; color: #64748b; margin-top: .125rem; }
 .asset-qty { display: none; margin-top: .5rem; }
@@ -329,9 +330,26 @@
         {{-- ── Assets / producten ── --}}
         <h3 style="font-size:.875rem;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:.04em;margin-bottom:.75rem;">Producten & extra's</h3>
 
+        {{-- BTW-invoerschuifje: bepaalt alleen hóe je prijzen invoert. Opslag blijft altijd incl. btw. --}}
+        <div id="btw-switch" style="display:flex;align-items:center;gap:.6rem;margin-bottom:1rem;flex-wrap:wrap;">
+            <span style="font-size:.8rem;color:#475569;font-weight:600;">Prijzen invoeren:</span>
+            <div style="display:inline-flex;border:1.5px solid #e2e8f0;border-radius:999px;overflow:hidden;">
+                <button type="button" id="btw-opt-incl" onclick="setBtwMode('incl')" style="border:none;padding:.4rem .9rem;font-size:.8rem;font-weight:800;cursor:pointer;background:#1e293b;color:#fff;">incl. btw</button>
+                <button type="button" id="btw-opt-excl" onclick="setBtwMode('excl')" style="border:none;padding:.4rem .9rem;font-size:.8rem;font-weight:800;cursor:pointer;background:#fff;color:#475569;">excl. btw</button>
+            </div>
+            <span id="btw-hint" style="font-size:.72rem;color:#94a3b8;"></span>
+        </div>
+
         @php
             $gegroepeerd = $assets->groupBy('category');
             $catLabels = ['photobooth'=>'Photobooth','background'=>'Achtergronden','prop_box'=>'Attributenkisten','extra'=>"Extra's"];
+            // Bestaande korting/gratis per asset (photobooth-korting staat op de eerste unit → sommeren).
+            // 'net' = nieuwe prijs (bruto − korting), om voor te vullen bij een bestaande korting.
+            $assetDiscounts = $booking->items->groupBy('asset_id')->map(fn($g) => [
+                'discount' => (float) $g->sum('discount'),
+                'free'     => $g->contains(fn($i) => $i->is_free),
+                'net'      => (float) $g->sum(fn($i) => $i->net_linetotal),
+            ]);
         @endphp
 
         @forelse($gegroepeerd as $cat => $items)
@@ -383,10 +401,11 @@
                                       data-booked="{{ $isOtherBooked ? '1' : '0' }}"
                                       data-warning="0"
                                       data-warning-msg=""
+                                      data-booth="{{ $asset->unitTag($u) }}"
                                       onclick="toggleUnit(this)"
-                                      title="{{ $isOtherBooked ? 'Al geboekt door een andere boeking' : 'Unit '.$u }}"
+                                      title="{{ $isOtherBooked ? 'Al geboekt door een andere boeking' : $asset->unitTag($u) }}"
                                       style="display:inline-flex;align-items:center;padding:.2rem .55rem;border-radius:.375rem;font-size:.75rem;font-weight:700;cursor:{{ $isOtherBooked ? 'not-allowed' : 'pointer' }};user-select:none;border:2px solid {{ $isSel ? '#2563eb' : ($isOtherBooked ? '#ef4444' : '#cbd5e1') }};background:{{ $isSel ? '#dbeafe' : ($isOtherBooked ? '#fee2e2' : '#f8fafc') }};color:{{ $isSel ? '#1e40af' : ($isOtherBooked ? '#991b1b' : '#475569') }};">
-                                    {{ $isOtherBooked ? '🔒 ' : '' }}{{ $u }}
+                                    {{ $isOtherBooked ? '🔒 ' : '' }}{{ $asset->boothName($u) ?? $u }}
                                 </span>
                             @endfor
                         </div>
@@ -404,12 +423,13 @@
 
                         {{-- Prijs per unit --}}
                         <div style="display:flex;align-items:center;gap:.4rem;margin-top:.25rem;">
-                            <label style="font-size:.72rem;color:#64748b;">Prijs/unit (€)</label>
+                            <label style="font-size:.72rem;color:#64748b;"><span class="price-label">Prijs/unit</span> (€)</label>
                             <input type="number" name="assets[{{ $asset->id }}][price]"
-                                value="{{ $priceValue }}"
+                                value="{{ $priceValue }}" data-incl="{{ $priceValue }}"
                                 min="0" step="0.01" style="width:80px;padding:.2rem .4rem;font-size:.8rem;border:1px solid #d1d5db;border-radius:.25rem;"
-                                oninput="calcTotaal()">
+                                oninput="onPriceInput(this)">
                         </div>
+                        @include('bookings._discount_controls', ['asset' => $asset, 'free' => old("assets.{$asset->id}.free", ($assetDiscounts[$asset->id]['free'] ?? false)), 'newAmount' => old("assets.{$asset->id}.new_amount", (($assetDiscounts[$asset->id]['discount'] ?? 0) > 0 && !($assetDiscounts[$asset->id]['free'] ?? false)) ? ($assetDiscounts[$asset->id]['net'] ?? null) : null)])
                     </div>
                     @else
                     {{-- Niet-photobooth: bestaand gedrag --}}
@@ -421,11 +441,12 @@
                         <div class="asset-card-name">{{ $asset->name }}</div>
                         <div class="asset-qty" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.25rem;">
                             <div>
-                                <label style="font-size:.75rem;color:#64748b;">Prijs (€)</label>
+                                <label style="font-size:.75rem;color:#64748b;"><span class="price-label">Prijs</span> (€)</label>
                                 <input type="number" name="assets[{{ $asset->id }}][price]"
                                     value="{{ old("assets.{$asset->id}.price", $item?->price_snapshot ?? $asset->price) }}"
+                                    data-incl="{{ old("assets.{$asset->id}.price", $item?->price_snapshot ?? $asset->price) }}"
                                     min="0" step="0.01" style="width:90px;padding:.25rem .5rem;font-size:.875rem;"
-                                    oninput="calcTotaal()">
+                                    oninput="onPriceInput(this)">
                             </div>
                             <div>
                                 <label style="font-size:.75rem;color:#64748b;">Aantal</label>
@@ -435,6 +456,7 @@
                                     oninput="calcTotaal()">
                             </div>
                         </div>
+                        @include('bookings._discount_controls', ['asset' => $asset, 'free' => old("assets.{$asset->id}.free", ($assetDiscounts[$asset->id]['free'] ?? false)), 'newAmount' => old("assets.{$asset->id}.new_amount", (($assetDiscounts[$asset->id]['discount'] ?? 0) > 0 && !($assetDiscounts[$asset->id]['free'] ?? false)) ? ($assetDiscounts[$asset->id]['net'] ?? null) : null)])
                     </label>
                     @endif
                     @endforeach
@@ -534,7 +556,7 @@
                 <div style="font-size:.75rem;color:#64748b;margin-top:.25rem;">Als je dit invult ontvangt de klant automatisch een mail met deze link.</div>
             </div>
             <div class="form-group">
-                <label>Totaalprijs (€) <span style="font-weight:400;color:#94a3b8;">— automatisch berekend</span></label>
+                <label>Totaalprijs (€) <span style="font-weight:400;color:#94a3b8;">— automatisch berekend, <span id="total-btw-label">incl. btw</span></span></label>
                 <input type="number" id="total_price" name="total_price" value="{{ old('total_price', $booking->total_price) }}" step="0.01" min="0" required
                     readonly style="background:#f8fafc;cursor:default;color:#64748b;">
             </div>
@@ -812,7 +834,7 @@ function fetchUnitAvailability() {
                     span.dataset.warning     = '0';
                     span.dataset.warningMsg  = '';
                     span.style.cursor        = 'pointer';
-                    span.title               = 'Unit ' + unit;
+                    span.title               = span.dataset.booth || ('Unit ' + unit);
                     if (span.dataset.selected === '1') {
                         span.style.borderColor = '#2563eb';
                         span.style.background  = '#dbeafe';
@@ -838,30 +860,147 @@ document.getElementById('is_multi_day')?.addEventListener('change', function() {
     if (!this.checked) fetchUnitAvailability();
 });
 
-// ── Auto-prijsberekening ──────────────────────────────────────
+// ── BTW-invoermodus + auto-prijsberekening ───────────────────
+// Opslag is ALTIJD incl. btw. data-incl = canonieke incl-waarde per veld; het schuifje verandert
+// alleen de weergegeven/ingevoerde waarde. Vóór verzenden zetten we alles terug naar incl.
 const totaalInput = document.getElementById('total_price');
+const BTW_RATE = 1.21;
+let btwMode = 'incl';
+
+const round2  = n => Math.round((parseFloat(n) || 0) * 100) / 100;
+const toIncl   = v    => btwMode === 'incl' ? round2(v)    : round2(v * BTW_RATE);
+const fromIncl = incl => btwMode === 'incl' ? round2(incl) : round2(incl / BTW_RATE);
+
+function inclInputs() {
+    return document.querySelectorAll('.asset-card input[name$="[price]"], .asset-card input.asset-disc-input');
+}
+function renderBtwDisplays() {
+    inclInputs().forEach(inp => {
+        const incl = parseFloat(inp.dataset.incl || 0);
+        if (inp.classList.contains('asset-disc-input') && !incl) { inp.value = ''; return; }
+        inp.value = fromIncl(incl).toFixed(2);
+    });
+}
+function onPriceInput(inp) { inp.dataset.incl = toIncl(inp.value).toFixed(2); calcTotaal(); }
+function onDiscInput(inp)  { inp.dataset.incl = toIncl(inp.value).toFixed(2); calcTotaal(); }
+
+function setBtwMode(mode) {
+    btwMode = (mode === 'excl') ? 'excl' : 'incl';
+    const incl = document.getElementById('btw-opt-incl'), excl = document.getElementById('btw-opt-excl');
+    if (incl && excl) {
+        incl.style.background = btwMode==='incl' ? '#1e293b' : '#fff';
+        incl.style.color      = btwMode==='incl' ? '#fff' : '#475569';
+        excl.style.background = btwMode==='excl' ? '#1e293b' : '#fff';
+        excl.style.color      = btwMode==='excl' ? '#fff' : '#475569';
+    }
+    const hint = document.getElementById('btw-hint');
+    if (hint) hint.textContent = btwMode==='excl' ? 'Je voert excl. btw in — we rekenen zelf om naar incl.' : '';
+    renderBtwDisplays();
+    calcTotaal();
+}
+
+function onFreeToggle(cb) {
+    const card = cb.closest('.asset-card');
+    if (cb.checked) {
+        const dt = card.querySelector('.asset-disc-toggle'); if (dt) dt.checked = false;
+        const amt = card.querySelector('.asset-disc-amt'); if (amt) amt.style.display = 'none';
+        const di = card.querySelector('.asset-disc-input'); if (di) { di.value = ''; di.dataset.incl = 0; }
+    }
+    calcTotaal();
+}
+function cardGrossIncl(card) {
+    const priceInput = card.querySelector('input[name$="[price]"]');
+    const inclPrijs = parseFloat(priceInput?.dataset.incl || 0);
+    let count = 0;
+    if (card.dataset.photobooth) {
+        const c = document.getElementById('unit-inputs-' + card.dataset.assetId);
+        count = c ? c.querySelectorAll('input[type=hidden]').length : 0;
+    } else {
+        const sel = card.querySelector('input[name$="[selected]"]');
+        count = (sel && sel.checked) ? Math.max(1, parseInt(card.querySelector('input[name$="[quantity]"]')?.value || 1)) : 0;
+    }
+    return inclPrijs * count;
+}
+function onDiscToggle(cb) {
+    const card = cb.closest('.asset-card');
+    const amt  = card.querySelector('.asset-disc-amt');
+    const di   = card.querySelector('.asset-disc-input');
+    if (cb.checked) {
+        const free = card.querySelector('.asset-free'); if (free) free.checked = false;
+        if (amt) amt.style.display = 'inline-flex';
+        // Vul standaard de huidige regelprijs in — zo begint de korting op €0 en pas je 'm omlaag.
+        if (di && !di.value) {
+            const gross = cardGrossIncl(card);
+            di.dataset.incl = gross.toFixed(2);
+            di.value = fromIncl(gross).toFixed(2);
+        }
+        if (di) di.focus();
+    } else {
+        if (amt) amt.style.display = 'none';
+        if (di) { di.value = ''; di.dataset.incl = 0; }
+    }
+    calcTotaal();
+}
+
+function setDiscHint(card, discIncl, free) {
+    const hint = card.querySelector('.asset-disc-hint');
+    if (!hint) return;
+    if (free) hint.textContent = 'Gratis';
+    else if (discIncl > 0) hint.textContent = '− € ' + fromIncl(discIncl).toFixed(2).replace('.', ',');
+    else hint.textContent = '';
+}
 
 function calcTotaal() {
     let totaal = 0;
     document.querySelectorAll('.asset-card').forEach(card => {
         const prijsInput = card.querySelector('input[name$="[price]"]');
-        const prijs = parseFloat(prijsInput?.value || 0);
+        const inclPrijs  = parseFloat(prijsInput?.dataset.incl || 0);
+        let count = 0;
         if (card.dataset.photobooth) {
-            const assetId   = card.dataset.assetId;
-            const container = document.getElementById('unit-inputs-' + assetId);
-            const unitCount = container ? container.querySelectorAll('input[type=hidden]').length : 0;
-            totaal += prijs * unitCount;
+            const container = document.getElementById('unit-inputs-' + card.dataset.assetId);
+            count = container ? container.querySelectorAll('input[type=hidden]').length : 0;
         } else {
-            const checkbox = card.querySelector('input[type=checkbox]');
-            if (!checkbox || !checkbox.checked) return;
+            const sel = card.querySelector('input[name$="[selected]"]');
+            if (!sel || !sel.checked) { setDiscHint(card, 0, false); return; }
             const qtyInput = card.querySelector('input[name$="[quantity]"]');
-            const qty = parseInt(qtyInput?.value || 1);
-            totaal += prijs * qty;
+            count = Math.max(1, parseInt(qtyInput?.value || 1));
+        }
+        const gross = inclPrijs * count;
+        const free  = card.querySelector('.asset-free')?.checked;
+        const discOn = card.querySelector('.asset-disc-toggle')?.checked;
+        const discInput = card.querySelector('.asset-disc-input');
+        let disc = 0;
+        if (free) disc = gross;
+        else if (discOn) disc = Math.max(0, gross - parseFloat(discInput?.dataset.incl || 0)); // veld = nieuwe prijs
+        totaal += Math.max(0, gross - disc);
+        setDiscHint(card, disc, free);
+    });
+    const inclTotal = round2(totaal);
+    totaalInput.dataset.incl = inclTotal.toFixed(2);
+    totaalInput.value = fromIncl(inclTotal).toFixed(2);
+    const tl = document.getElementById('total-btw-label');
+    if (tl) tl.textContent = btwMode === 'excl' ? 'excl. btw' : 'incl. btw';
+}
+
+function setDefaultBtwMode() {
+    const t = document.querySelector('input[name="customer_type"]:checked')?.value;
+    setBtwMode(t === 'zakelijk' ? 'excl' : 'incl');
+}
+setDefaultBtwMode();
+
+(totaalInput.closest('form'))?.addEventListener('submit', function () {
+    inclInputs().forEach(inp => {
+        const incl = parseFloat(inp.dataset.incl || 0);
+        if (inp.classList.contains('asset-disc-input')) {
+            const card = inp.closest('.asset-card');
+            const on = card.querySelector('.asset-disc-toggle')?.checked && !card.querySelector('.asset-free')?.checked;
+            inp.value = on ? incl.toFixed(2) : '';
+        } else {
+            inp.value = incl.toFixed(2);
         }
     });
-    totaalInput.value = totaal.toFixed(2);
-}
-calcTotaal();
+    totaalInput.value = parseFloat(totaalInput.dataset.incl || totaalInput.value || 0).toFixed(2);
+}, true);
 // ─────────────────────────────────────────────────────────────
 
 function toggleType() {
@@ -888,6 +1027,7 @@ document.querySelectorAll('input[name="customer_type"]').forEach(function(radio)
         document.getElementById('company-name-group').style.display   = isZakelijk ? '' : 'none';
         const companyInput = document.getElementById('company_name');
         if (companyInput) companyInput.required = isZakelijk;
+        if (typeof setDefaultBtwMode === 'function') setDefaultBtwMode();
     });
 });
 
@@ -968,9 +1108,9 @@ function berekenReiskosten() {
             document.querySelectorAll('.asset-card').forEach(card => {
                 const naam = card.querySelector('.asset-card-name')?.textContent?.trim().toLowerCase();
                 if (naam === 'reiskosten') {
-                    const cb    = card.querySelector('input[type=checkbox]');
+                    const cb    = card.querySelector('input[name$="[selected]"]');
                     const prijs = card.querySelector('input[name$="[price]"]');
-                    if (prijs) prijs.value = data.cost.toFixed(2);
+                    if (prijs) { prijs.dataset.incl = round2(data.cost).toFixed(2); prijs.value = fromIncl(data.cost).toFixed(2); } // reiskosten = incl btw
                     if (cb && !cb.checked) cb.checked = true;
                     calcTotaal();
                 }

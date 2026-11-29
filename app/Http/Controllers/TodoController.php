@@ -125,6 +125,8 @@ class TodoController extends Controller
             'leegTekst'  => 'Deze lijst is leeg.',
             'lijstId'    => $taskList->id,
             'actieveLijst' => $taskList->id,
+            'lijst'      => $taskList,
+            'lijstTotaal' => $taskList->allTasks()->count(),
         ]);
     }
 
@@ -321,6 +323,8 @@ class TodoController extends Controller
         $data = $request->validate([
             'title'          => ['required', 'string', 'max:500'],
             'type'           => ['nullable', 'in:taak,kopen,leren'],
+            'size'           => ['nullable', 'in:klein,middel,groot'],
+            'planned_for'    => ['nullable', 'date'],
             'task_list_id'   => ['nullable', 'integer'],
             'parent_task_id' => ['nullable', 'integer'],
             'due_date'       => ['nullable', 'date'],
@@ -341,6 +345,8 @@ class TodoController extends Controller
             'task_list_id'   => $list->id,
             'parent_task_id' => $data['parent_task_id'] ?? null,
             'type'           => $type,
+            'size'           => $data['size'] ?? Task::SIZE_KLEIN,
+            'planned_for'    => $data['planned_for'] ?? null,
             'source'         => Task::SOURCE_HANDMATIG,
             'due_date'       => $data['due_date'] ?? $parsed['due_date'],
             'sort_order'     => (int) Task::where('task_list_id', $list->id)->max('sort_order') + 1,
@@ -358,6 +364,7 @@ class TodoController extends Controller
             'vendor'       => ['sometimes', 'nullable', 'string', 'max:120'],
             'url'          => ['sometimes', 'nullable', 'string', 'max:500'],
             'kind'         => ['sometimes', 'nullable', 'string', 'max:32'],
+            'size'         => ['sometimes', 'in:klein,middel,groot'],
             'task_list_id' => ['sometimes', 'integer'],
             'price'        => ['sometimes', 'nullable', 'string', 'max:20'],
         ]);
@@ -411,6 +418,18 @@ class TodoController extends Controller
         ]);
 
         return response()->json(['snoozed_until' => $tot]);
+    }
+
+    /** In het dagplan van vandaag zetten (of eruit halen) */
+    public function plan(Request $request, Task $task): JsonResponse
+    {
+        $erin = $request->boolean('erin', true);
+
+        $task->update([
+            'planned_for' => $erin ? now()->toDateString() : null,
+        ]);
+
+        return response()->json(['ingepland' => $erin]);
     }
 
     /**
@@ -511,6 +530,45 @@ class TodoController extends Controller
             'telCrm'      => (clone $this->base())->where('source', Task::SOURCE_CRM)->count(),
             'telKlaar'    => Task::topLevel()->completed()->count(),
             'telOpvolgen' => $this->verlopenLeads()->count(),
+            'dagplan'     => $this->dagplan(),
+        ];
+    }
+
+    /**
+     * Het dagplan van vandaag, volgens 1-3-5: één groot, drie middel, vijf klein.
+     *
+     * Afgevinkte items blijven de hele dag staan (doorgestreept); om 00:00
+     * haalt `dagplan:afsluiten` ze weg en zet het de onafgemaakte terug.
+     */
+    private function dagplan(): array
+    {
+        $items = Task::topLevel()
+            ->planbaar()
+            ->ingepland()
+            ->orderBy('completed_at')
+            ->orderBy('sort_order')
+            ->get();
+
+        $blokken = [];
+
+        foreach (Task::DAGPLAN as $formaat => $maximum) {
+            $vanFormaat = $items->where('size', $formaat)->values();
+
+            $blokken[] = [
+                'formaat' => $formaat,
+                'label'   => Task::sizeLabel($formaat),
+                'max'     => $maximum,
+                'items'   => $vanFormaat,
+                'open'    => $vanFormaat->whereNull('completed_at')->count(),
+                'vol'     => $vanFormaat->count() >= $maximum,
+                'over'    => $vanFormaat->count() > $maximum,
+            ];
+        }
+
+        return [
+            'blokken' => $blokken,
+            'totaal'  => $items->count(),
+            'af'      => $items->whereNotNull('completed_at')->count(),
         ];
     }
 

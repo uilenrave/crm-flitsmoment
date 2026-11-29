@@ -374,4 +374,33 @@ class LeadController extends Controller
 
         return redirect()->route('leads.index')->with('success', 'Lead afgewezen en gearchiveerd.');
     }
+
+    /**
+     * Lead afwijzen wegens geen beschikbaarheid (eigen afwijzing — geen booth vrij op die datum).
+     * Aparte archive_reason 'no_availability' zodat dit los van een gewone "verloren" lead staat.
+     */
+    public function geenBeschikbaarheid(Lead $lead): RedirectResponse
+    {
+        if ($lead->isArchived()) {
+            return back()->with('error', 'Deze lead is al gearchiveerd.');
+        }
+
+        $lostStatus = LeadStatus::whereIn('name', ['verloren', 'lost'])->first();
+        if ($lostStatus) {
+            $lead->status_id = $lostStatus->id;
+        }
+
+        $lead->archiveer('no_availability');
+
+        LeadActivity::create([
+            'lead_id'       => $lead->id,
+            'user_id'       => auth()->id(),
+            'activity_type' => 'status_change',
+            'title'         => 'Geen beschikbaarheid 🚫',
+            'description'   => 'Afgewezen: geen booth beschikbaar op deze datum.',
+            'new_status'    => 'lost',
+        ]);
+
+        return redirect()->route('leads.index')->with('success', "Lead afgewezen (geen beschikbaarheid) en gearchiveerd.");
+    }
 }

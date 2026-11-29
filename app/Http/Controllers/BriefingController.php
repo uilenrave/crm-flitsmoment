@@ -183,6 +183,9 @@ class BriefingController extends Controller
                     $units[$key] = [
                         'asset_name'  => $item->asset->name,
                         'unit_number' => $item->unit_number,
+                        // Booth-naam indien ingesteld, anders "unit N" (of leeg bij geen unit).
+                        'unit_label'  => $item->asset->unitTag($item->unit_number),
+                        'booth_name'  => $item->asset->boothName($item->unit_number),
                         'movements'   => collect(),
                     ];
                 }

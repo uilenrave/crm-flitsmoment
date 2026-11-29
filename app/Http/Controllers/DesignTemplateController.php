@@ -98,6 +98,61 @@ class DesignTemplateController extends Controller
         return back()->with('success', '✅ Categorie bijgewerkt.');
     }
 
+    /** Bulk: keur meerdere wachtrij-achtergronden in één keer goed en zet ze in een categorie. */
+    public function bulkApprove(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'ids'          => ['required', 'array', 'min:1'],
+            'ids.*'        => ['integer'],
+            'category_id'  => ['nullable', 'exists:design_template_categories,id'],
+            'new_category' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $categoryId = $this->resolveCategoryId($request);
+        $count = DesignTemplate::whereIn('id', $data['ids'])
+            ->where('status', 'pending')
+            ->update(['status' => 'approved', 'category_id' => $categoryId, 'approved_at' => now()]);
+
+        return back()->with('success', $categoryId
+            ? "✅ {$count} achtergrond(en) goedgekeurd in de gekozen categorie."
+            : "✅ {$count} achtergrond(en) goedgekeurd (zonder categorie).");
+    }
+
+    /** Bulk: wijs meerdere wachtrij-achtergronden in één keer af (rij + bestand weg). */
+    public function bulkReject(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'ids'   => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer'],
+        ]);
+
+        $templates = DesignTemplate::whereIn('id', $data['ids'])->where('status', 'pending')->get();
+        foreach ($templates as $t) {
+            Storage::disk('public')->delete($t->image_path);
+            $t->delete();
+        }
+
+        return back()->with('success', '🗑 ' . $templates->count() . ' achtergrond(en) afgewezen.');
+    }
+
+    /** Bulk: verplaats meerdere geselecteerde templates in één keer naar/uit een categorie. */
+    public function bulkRecategorize(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'ids'          => ['required', 'array', 'min:1'],
+            'ids.*'        => ['integer'],
+            'category_id'  => ['nullable', 'exists:design_template_categories,id'],
+            'new_category' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $categoryId = $this->resolveCategoryId($request);
+        $count = DesignTemplate::whereIn('id', $data['ids'])->update(['category_id' => $categoryId]);
+
+        return back()->with('success', $categoryId
+            ? "✅ {$count} achtergrond(en) toegevoegd aan de categorie."
+            : "✅ {$count} achtergrond(en) uit hun categorie gehaald.");
+    }
+
     /** Verwijder een goedgekeurde template uit de bibliotheek. */
     public function destroy(DesignTemplate $designTemplate): RedirectResponse
     {

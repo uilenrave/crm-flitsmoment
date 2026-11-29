@@ -30,6 +30,8 @@
     .cal-b { font-size:.66rem; font-weight:700; border-radius:.3rem; padding:.02rem .25rem; white-space:nowrap; }
     .cal-shift { background:#ecfeff; color:#0e7490; }
     .cal-open { background:#fee2e2; color:#b91c1c; }
+    /* Rood bolletje: shift zonder medewerker of nog open voor personeel */
+    .cal-dot { position:absolute; top:.35rem; right:.35rem; width:.55rem; height:.55rem; border-radius:999px; background:#ef4444; box-shadow:0 0 0 2px #fff, 0 0 0 3px rgba(239,68,68,.25); }
 
     .sb-grid { display:grid; grid-template-columns:320px minmax(0,1fr); gap:1.25rem; align-items:start; }
     .sb-col { min-width:0; }
@@ -84,6 +86,19 @@
     .jr-side { display:flex; align-items:center; gap:.3rem; margin-top:.35rem; }
     .jr-dur { width:3.4rem; padding:.25rem .35rem; border:1px solid #e2e8f0; border-radius:.4rem; font-size:.8rem; }
     .jr-min { font-size:.72rem; color:#64748b; }
+    .jr-reqwrap { display:inline-flex; align-items:center; gap:.2rem; font-size:.72rem; color:#64748b; margin-right:.2rem; }
+    .jr-reqtime { width:5.2rem; padding:.25rem .3rem; border:1px solid #e2e8f0; border-radius:.4rem; font-size:.8rem; color:#0f172a; }
+    /* Open voor personeel */
+    .shift-open { margin-bottom:.6rem; }
+    .shift-open-toggle { font-size:.76rem; font-weight:700; color:#7c3aed; background:#f5f3ff; border:1px solid #ddd6fe; border-radius:.5rem; padding:.35rem .7rem; cursor:pointer; }
+    .shift-open-toggle:hover { background:#ede9fe; }
+    .so-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.4rem; }
+    .so-badge { font-size:.72rem; font-weight:700; color:#5b21b6; background:#ede9fe; border:1px solid #ddd6fe; border-radius:999px; padding:.15rem .55rem; }
+    .so-empty { font-size:.74rem; color:#94a3b8; }
+    .so-signups { display:flex; flex-direction:column; gap:.3rem; }
+    .so-signup { display:flex; align-items:center; justify-content:space-between; gap:.5rem; font-size:.8rem; background:#f8fafc; border:1px solid #eef2f7; border-radius:.45rem; padding:.3rem .5rem; }
+    .shift-assign-btn { font-size:.72rem; font-weight:700; color:#fff; background:#16a34a; border:none; border-radius:.4rem; padding:.25rem .55rem; cursor:pointer; }
+    .shift-assign-btn:hover { background:#15803d; }
     .jr-remove { margin-left:auto; border:none; background:#f1f5f9; color:#64748b; border-radius:.4rem; width:1.6rem; height:1.6rem; cursor:pointer; }
     .jr-warn { font-size:.72rem; color:#b91c1c; margin-top:.3rem; font-weight:600; }
 
@@ -109,6 +124,9 @@
         <button id="date-prev" title="Vorige dag">‹</button>
         <input type="date" id="date-input" value="{{ $date }}">
         <button id="date-next" title="Volgende dag">›</button>
+        <button type="button" id="copy-board" class="shift-open-toggle" style="height:2rem;"
+                data-url="{{ route('shifts.board', auth()->user()->account_id) }}"
+                title="Kopieer de publieke link met openstaande shifts (voor de WhatsApp-groep)">📋 Shift-bord</button>
     </div>
 </div>
 
@@ -142,6 +160,8 @@ window.MAPS_KEY = @json($mapsKey);
         attach:   (id) => @json(url('shifts')) + '/' + id + '/jobs',
         reorder:  (id) => @json(url('shifts')) + '/' + id + '/reorder',
         recompute:(id) => @json(url('shifts')) + '/' + id + '/recompute',
+        toggleOpen:(id) => @json(url('shifts')) + '/' + id + '/toggle-open',
+        assignSignup:(id) => @json(url('shifts')) + '/' + id + '/assign-signup',
         job:      (id) => @json(url('shift-jobs')) + '/' + id,
     };
 
@@ -304,6 +324,17 @@ window.MAPS_KEY = @json($mapsKey);
             const mb = card.querySelector('.btn-map');
             if (mb) mb.addEventListener('click', () => openMap(card));
 
+            // Open voor personeel: aan/uit zetten
+            const openBtn = card.querySelector('.shift-open-toggle');
+            if (openBtn) openBtn.addEventListener('click', async () => {
+                try { await api('POST', routes.toggleOpen(id)); await refreshBoard(); } catch (e) { alert(e.message); }
+            });
+            // Aangemelde medewerker toewijzen aan een vrije plek
+            card.querySelectorAll('.shift-assign-btn').forEach(b => b.addEventListener('click', async () => {
+                try { await api('POST', routes.assignSignup(id), { staff_id: parseInt(b.dataset.staffId, 10) }); await refreshBoard(); }
+                catch (e) { alert(e.message); }
+            }));
+
             card.querySelectorAll('.job-row').forEach(row => {
                 const jobId = row.dataset.jobId;
                 row.querySelector('.jr-remove').addEventListener('click', async () => {
@@ -312,6 +343,12 @@ window.MAPS_KEY = @json($mapsKey);
                 const dur = row.querySelector('.jr-dur');
                 dur.addEventListener('change', () => {
                     api('PATCH', routes.job(jobId), { duration_minutes: parseInt(dur.value || '0', 10) })
+                        .then(refreshBoard).catch(e => alert(e.message));
+                });
+                const reqt = row.querySelector('.jr-reqtime');
+                if (reqt) reqt.addEventListener('change', () => {
+                    if (!reqt.value) return;   // leeg laten we ongemoeid
+                    api('PATCH', routes.job(jobId), { required_time: reqt.value })
                         .then(refreshBoard).catch(e => alert(e.message));
                 });
             });
@@ -330,6 +367,15 @@ window.MAPS_KEY = @json($mapsKey);
     document.getElementById('date-prev').addEventListener('click', () => shiftDate(-1));
     document.getElementById('date-next').addEventListener('click', () => shiftDate(1));
     document.getElementById('date-input').addEventListener('change', e => goToDate(e.target.value));
+
+    // Publieke shift-bord-link kopiëren (voor de WhatsApp-groep)
+    const copyBoard = document.getElementById('copy-board');
+    if (copyBoard) copyBoard.addEventListener('click', () => {
+        navigator.clipboard.writeText(copyBoard.dataset.url).then(() => {
+            const t = copyBoard.textContent; copyBoard.textContent = '✓ Gekopieerd';
+            setTimeout(() => copyBoard.textContent = t, 1500);
+        });
+    });
 
     // ── Kaart (Google Directions) ─────────────────────────────────────
     let mapsLoaded = false, gmap = null, directionsRenderer = null, directionsService = null;

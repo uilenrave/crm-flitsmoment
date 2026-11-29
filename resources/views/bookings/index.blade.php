@@ -199,7 +199,9 @@ document.addEventListener('change', function(e) {
 .bk-pill { display: inline-block; width: fit-content; font-size: .65rem; font-weight: 700; padding: .12rem .5rem; border-radius: 999px; }
 .bk-pill.fs { background: #dbeafe; color: #1d4ed8; }
 .bk-pill.tg { background: #ede9fe; color: #6d28d9; }
-.bk-bnr { font-size: .7rem; font-weight: 700; color: #94a3b8; }
+.bk-bnr { font-size: .7rem; font-weight: 700; color: #94a3b8; cursor: pointer; }
+.bk-bnr:hover { color: #475569; text-decoration: underline; }
+.bk-inv { font-size: .62rem; font-weight: 600; color: #cbd5e1; white-space: nowrap; margin-left: .3rem; }
 
 /* Kolom 2: wie */
 .bk-customer { font-weight: 700; font-size: .9rem; color: #111827; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -215,6 +217,9 @@ document.addEventListener('change', function(e) {
 .bk-location .addr { color: #94a3b8; }
 .bk-logi { font-size: .76rem; color: #475569; line-height: 1.5; }
 .bk-logi strong { color: #1e293b; font-weight: 600; }
+.bk-plan { display: inline-flex; align-items: center; width: fit-content; font-size: .7rem; font-weight: 700; padding: .14rem .5rem; border-radius: 999px; margin-top: .15rem; line-height: 1.3; }
+.bk-plan-ok { background: #dcfce7; color: #15803d; }
+.bk-plan-none { background: #fef3c7; color: #b45309; }
 
 /* Kolom 4: wat */
 .bk-chips { display: flex; gap: .3rem; flex-wrap: wrap; }
@@ -247,10 +252,15 @@ document.addEventListener('change', function(e) {
     <form method="GET" style="display:flex;gap:0.75rem;margin-bottom:1rem;flex-wrap:wrap;padding:1.25rem;border-bottom:1px solid #f1f5f9;align-items:center;">
         <input type="text" name="zoeken" value="{{ request('zoeken') }}" placeholder="Zoeken op naam, e-mail of nummer..." style="flex:1;min-width:0;">
         <button type="submit" class="btn btn-primary btn-sm">Zoeken</button>
-        @if(request()->hasAny(['zoeken','betaling']))
+        @if(request()->hasAny(['zoeken','betaling','factuur']))
             <a href="{{ $baseRoute }}" class="btn btn-secondary btn-sm">Wis filters</a>
         @endif
-        <div style="margin-left:auto;">
+        <div style="margin-left:auto;display:flex;gap:.5rem;flex-wrap:wrap;">
+            @if(request('factuur') === 'ontbreekt')
+                <a href="{{ $baseRoute }}" class="btn btn-sm" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-weight:600;">🧾❗ Factuur ontbreekt ✕</a>
+            @else
+                <a href="{{ $baseRoute }}?factuur=ontbreekt" class="btn btn-sm" style="background:#fffbeb;color:#92400e;border:1px solid #fde68a;font-weight:600;">🧾❗ Factuur ontbreekt</a>
+            @endif
             @if(request('betaling') === 'openstaand')
                 <a href="{{ $baseRoute }}" class="btn btn-sm" style="background:#fee2e2;color:#dc2626;border:1px solid #fca5a5;font-weight:600;">💰 Openstaand ✕</a>
             @else
@@ -311,7 +321,11 @@ document.addEventListener('change', function(e) {
                 @else
                     <span class="bk-pill fs">🚚 Full Service</span>
                 @endif
-                <span class="bk-bnr">{{ $boeking->booking_number }}</span>
+                <span class="bk-bnr" data-copy="{{ $boeking->booking_number }}" title="Klik om te kopiëren" onclick="copyBookingNumber(event, this)">{{ $boeking->booking_number }}</span>
+                @php $invNr = $boeking->moneymonk_invoice_number ?: $boeking->eboekhouden_invoice_number; @endphp
+                @if($invNr)
+                    <span class="bk-inv" title="Gekoppeld factuurnummer">🧾 {{ $invNr }}</span>
+                @endif
             </div>
 
             {{-- Kolom 2: wie --}}
@@ -355,6 +369,22 @@ document.addEventListener('change', function(e) {
                 @if($pickupAt)
                 <span class="bk-logi">{{ $isToGo ? '↩️ Retour' : '↩️ Ophalen' }}: <strong>{{ \Carbon\Carbon::parse($pickupAt)->isoFormat('ddd D MMM, HH:mm') }}</strong></span>
                 @endif
+
+                {{-- Planning: of en wie er is ingepland (gesynct vanuit de shifts) --}}
+                @php
+                    $delNames  = collect([$boeking->deliveryStaff?->name, $boeking->deliveryStaff2?->name])->filter()->values();
+                    $pickNames = collect([$boeking->pickupStaff?->name, $boeking->pickupStaff2?->name])->filter()->values();
+                    $hasPlan   = $delNames->isNotEmpty() || $pickNames->isNotEmpty();
+                    $samePlan  = $pickNames->isEmpty() || $delNames->sort()->values()->all() === $pickNames->sort()->values()->all();
+                @endphp
+                @if(! $hasPlan)
+                    <span class="bk-plan bk-plan-none">⏳ Nog niet ingepland</span>
+                @else
+                    <span class="bk-plan bk-plan-ok">
+                        @if($delNames->isNotEmpty()){{ $isToGo ? '📦' : '🚚' }} {{ $delNames->implode(' + ') }}@endif
+                        @if($pickNames->isNotEmpty() && ! $samePlan) · {{ $isToGo ? '↩️' : '🧹' }} {{ $pickNames->implode(' + ') }}@endif
+                    </span>
+                @endif
             </div>
 
             {{-- Kolom 4: wat --}}
@@ -386,14 +416,33 @@ document.addEventListener('change', function(e) {
                 </select>
 
                 @if($sk)
-                <select class="strip-status-select"
-                        data-id="{{ $boeking->id }}"
-                        data-url="{{ route('bookings.strip-status', $boeking) }}"
-                        style="border:1px solid {{ $sk['bg'] }};background:{{ $sk['bg'] }};color:{{ $sk['text'] }};">
-                    @foreach($stripLabels as $val => $lbl)
-                    <option value="{{ $val }}" @selected($currentStrip === $val)>{{ $lbl }}</option>
-                    @endforeach
-                </select>
+                @php
+                    // Uiterlijke aanleverdatum fotostrip: 3 dagen vóór de bezorgdatum, altijd 12:00.
+                    $stripRef = ($isToGo ? $boeking->customer_pickup_at : $boeking->delivery_at) ?: $boeking->event_date;
+                    $stripDeadline = $stripRef
+                        ? ucfirst(\Carbon\Carbon::parse($stripRef)->subDays(3)->setTime(12, 0)->translatedFormat('l j F') . ' 12:00')
+                        : null;
+                @endphp
+                <div style="display:flex;align-items:center;gap:.35rem;">
+                    @if($currentStrip !== 'ready' && ! request()->routeIs('bookings.archive'))
+                    <form method="POST" action="{{ route('bookings.send-strip-delivery-reminder', $boeking) }}"
+                          style="display:inline;flex:0 0 auto;"
+                          data-confirm="Herinnering sturen naar de klant dat we de fotostrip nog niet ontvangen hebben?{{ $stripDeadline ? ' Aanleveren vóór: '.$stripDeadline.'.' : '' }}">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-secondary"
+                                title="Herinnering: fotostrip nog niet ontvangen{{ $stripDeadline ? ' — aanleveren vóór '.$stripDeadline : '' }}"
+                                style="font-size:.8rem;line-height:1;white-space:nowrap;">✉️🔔</button>
+                    </form>
+                    @endif
+                    <select class="strip-status-select"
+                            data-id="{{ $boeking->id }}"
+                            data-url="{{ route('bookings.strip-status', $boeking) }}"
+                            style="flex:1;min-width:0;border:1px solid {{ $sk['bg'] }};background:{{ $sk['bg'] }};color:{{ $sk['text'] }};">
+                        @foreach($stripLabels as $val => $lbl)
+                        <option value="{{ $val }}" @selected($currentStrip === $val)>{{ $lbl }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 @endif
 
                 <div class="bk-actions">
@@ -401,15 +450,24 @@ document.addEventListener('change', function(e) {
                     <a href="{{ route('portal.show', $boeking->public_token) }}" target="_blank" class="btn btn-sm btn-secondary" title="Open klantportaal">🔗</a>
                     @endif
                     <button type="button" onclick="openDesignModal({{ $boeking->id }})" class="btn btn-sm btn-secondary" title="{{ $boeking->strip_design_url ? 'Ontwerp aanpassen' : 'Ontwerp toevoegen' }}" style="{{ $boeking->strip_design_url ? 'color:#f97316;' : '' }}">🎨</button>
-                    @if($account->eboekhouden_enabled)
-                        @if($boeking->eboekhouden_invoice_id || $boeking->eboekhouden_invoice_number)
-                            <span class="btn btn-sm" style="cursor:default;background:#dcfce7;color:#15803d;font-size:.72rem;" title="Factuur {{ $boeking->eboekhouden_invoice_number }}">✅ {{ $boeking->eboekhouden_invoice_number }}</span>
-                        @elseif(!$boeking->eboekhouden_skip_invoice)
-                            <form method="POST" action="{{ route('bookings.create-invoice', $boeking) }}" style="display:inline;" data-confirm="Factuur aanmaken in e-boekhouden?">
-                                @csrf
-                                <button type="submit" class="btn btn-sm btn-primary">📄</button>
-                            </form>
-                        @endif
+                    @php $heeftFactuur = $boeking->moneymonk_invoice_number || $boeking->eboekhouden_invoice_id || $boeking->eboekhouden_invoice_number; @endphp
+                    @if($boeking->moneymonk_invoice_number)
+                        <span class="btn btn-sm bk-mm-badge" style="background:#dcfce7;color:#15803d;font-size:.72rem;cursor:pointer;" title="MoneyMonk {{ $boeking->moneymonk_invoice_number }} — klik om te wijzigen" onclick="mmToggle(this)">🧾 {{ $boeking->moneymonk_invoice_number }}</span>
+                        <form method="POST" action="{{ route('bookings.moneymonk-invoice', $boeking) }}" class="bk-mm-form" style="display:none;gap:.25rem;align-items:center;">
+                            @csrf
+                            <input type="text" name="moneymonk_invoice_number" value="{{ $boeking->moneymonk_invoice_number }}" maxlength="50" style="width:90px;font-size:.72rem;padding:.22rem .4rem;border:1px solid #cbd5e1;border-radius:.35rem;">
+                            <button type="submit" class="btn btn-sm btn-secondary" style="font-size:.72rem;" title="Opslaan">💾</button>
+                        </form>
+                    @endif
+                    @if($account->eboekhouden_enabled && ($boeking->eboekhouden_invoice_id || $boeking->eboekhouden_invoice_number))
+                        <span class="btn btn-sm" style="cursor:default;background:#dcfce7;color:#15803d;font-size:.72rem;" title="e-boekhouden factuur {{ $boeking->eboekhouden_invoice_number }}">✅ {{ $boeking->eboekhouden_invoice_number }}</span>
+                    @endif
+                    @if(!$heeftFactuur && !$boeking->eboekhouden_skip_invoice)
+                        <form method="POST" action="{{ route('bookings.moneymonk-invoice', $boeking) }}" style="display:flex;gap:.25rem;align-items:center;" title="MoneyMonk-factuurnummer koppelen">
+                            @csrf
+                            <input type="text" name="moneymonk_invoice_number" placeholder="🧾 MoneyMonk #" maxlength="50" style="width:115px;font-size:.72rem;padding:.22rem .4rem;border:1px solid #fcd34d;border-radius:.35rem;background:#fffbeb;color:#92400e;">
+                            <button type="submit" class="btn btn-sm" style="font-size:.72rem;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;" title="Opslaan">💾</button>
+                        </form>
                     @endif
                 </div>
 
@@ -428,6 +486,40 @@ document.addEventListener('change', function(e) {
 </div>
 
 <script>
+// Boekingsnummer kopiëren naar klembord (rij niet openen)
+function copyBookingNumber(e, el) {
+    e.stopPropagation();
+    const nr = el.dataset.copy || el.textContent.trim();
+    const feedback = () => {
+        const orig = el.textContent;
+        el.textContent = '✓ ' + nr;
+        el.style.color = '#16a34a';
+        setTimeout(() => { el.textContent = orig; el.style.color = ''; }, 1200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(nr).then(feedback).catch(() => copyFallback(nr, feedback));
+    } else {
+        copyFallback(nr, feedback);
+    }
+}
+function copyFallback(text, cb) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (err) {}
+    document.body.removeChild(ta);
+    if (cb) cb();
+}
+
+// MoneyMonk-nummer inline bewerken: badge verbergen, invoerveldje tonen
+function mmToggle(el) {
+    const form = el.parentElement.querySelector('.bk-mm-form');
+    if (!form) return;
+    el.style.display = 'none';
+    form.style.display = 'flex';
+    form.querySelector('input')?.focus();
+}
+
 // Hele rij klikbaar — behalve links, knoppen, selects en formulieren
 document.querySelectorAll('.bk-row[data-href]').forEach(row => {
     row.addEventListener('click', function (e) {

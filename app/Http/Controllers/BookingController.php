@@ -16,6 +16,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
@@ -112,6 +113,9 @@ class BookingController extends Controller
         if ($request->filled('betaling')) {
             $this->applyPaymentFilter($query, $request->betaling);
         }
+        if ($request->input('factuur') === 'ontbreekt') {
+            $this->applyInvoiceMissingFilter($query);
+        }
         if ($request->filled('zoeken')) {
             $query->where(function ($q) use ($request) {
                 $s = "%{$request->zoeken}%";
@@ -125,7 +129,7 @@ class BookingController extends Controller
             });
         }
 
-        $bookings = $query->with(['items.asset'])->paginate(20)->withQueryString();
+        $bookings = $query->with(['items.asset', 'deliveryStaff', 'deliveryStaff2', 'pickupStaff', 'pickupStaff2'])->paginate(20)->withQueryString();
         $account  = auth()->user()->account;
 
         return view('bookings.index', compact('bookings', 'account'));
@@ -142,6 +146,9 @@ class BookingController extends Controller
         if ($request->filled('betaling')) {
             $this->applyPaymentFilter($query, $request->betaling);
         }
+        if ($request->input('factuur') === 'ontbreekt') {
+            $this->applyInvoiceMissingFilter($query);
+        }
         if ($request->filled('zoeken')) {
             $query->where(function ($q) use ($request) {
                 $s = "%{$request->zoeken}%";
@@ -155,11 +162,29 @@ class BookingController extends Controller
             });
         }
 
-        $bookings = $query->with(['items.asset'])->paginate(20)->withQueryString();
+        $bookings = $query->with(['items.asset', 'deliveryStaff', 'deliveryStaff2', 'pickupStaff', 'pickupStaff2'])->paginate(20)->withQueryString();
         $account  = auth()->user()->account;
         $pageTitle = 'Archief';
 
         return view('bookings.index', compact('bookings', 'account', 'pageTitle'));
+    }
+
+    /**
+     * Filter op boekingen zonder gekoppelde factuur — exact de conditie van het 🧾❗-icoon in het
+     * overzicht: geen MoneyMonk-nummer, geen e-boekhouden-factuur, en niet "geen factuur nodig".
+     */
+    private function applyInvoiceMissingFilter($query): void
+    {
+        $query->where(function ($q) {
+                $q->whereNull('moneymonk_invoice_number')->orWhere('moneymonk_invoice_number', '');
+            })
+            ->whereNull('eboekhouden_invoice_id')
+            ->where(function ($q) {
+                $q->whereNull('eboekhouden_invoice_number')->orWhere('eboekhouden_invoice_number', '');
+            })
+            ->where(function ($q) {
+                $q->whereNull('eboekhouden_skip_invoice')->orWhere('eboekhouden_skip_invoice', false);
+            });
     }
 
     private function resolvePaymentFilter(string $betaling): array
@@ -190,6 +215,82 @@ class BookingController extends Controller
         $leadAssets = $lead ? $lead->assets->keyBy('id') : collect();
 
         return view('bookings.create', compact('lead', 'assets', 'leadAssets'));
+    }
+
+    /**
+     * Dupliceer een boeking: open het normale aanmaakscherm voor-ingevuld met de gegevens van
+     * $booking. Datums en logistiek-tijden blijven bewust leeg (een herboeking heeft meestal een
+     * andere datum). De prefill wordt als "old input" geflasht, zodat het create-formulier — dat
+     * alles al via old() leest — zichzelf invult. Opslaan doet de gebruiker zelf.
+     */
+    public function duplicate(Booking $booking): RedirectResponse
+    {
+        $booking->load('items');
+
+        $prefill = [
+            'customer_name'    => $booking->customer_name,
+            'customer_email'   => $booking->customer_email,
+            'customer_phone'   => $booking->customer_phone,
+            'customer_type'    => $booking->customer_type,
+            'company_name'     => $booking->company_name,
+            'booking_type'     => $booking->booking_type,
+            'payment_method'   => $booking->payment_method,
+            'event_location'   => $booking->event_location,
+            'event_address'    => $booking->event_address,
+            'event_postcode'   => $booking->event_postcode,
+            'event_city'       => $booking->event_city,
+            'event_notes'      => $booking->event_notes,
+            'event_start_time' => $booking->event_start_time ? substr($booking->event_start_time, 0, 5) : null,
+            'event_end_time'   => $booking->event_end_time ? substr($booking->event_end_time, 0, 5) : null,
+            'is_multi_day'     => $booking->is_multi_day ? '1' : null,
+            // Bewust NIET meegenomen: event_date/-end_date, delivery_at, pickup_at,
+            // customer_pickup_at/-return_at, strip_status, factuur-/galerij-velden.
+        ];
+
+        // Assets terug naar de formulier-structuur assets[asset_id][...].
+        $assetIds     = $booking->items->pluck('asset_id')->filter()->unique();
+        $assetModels  = Asset::whereIn('id', $assetIds)->get()->keyBy('id');
+        $assetsInput  = [];
+
+        foreach ($booking->items->groupBy('asset_id') as $assetId => $group) {
+            if (! $assetId) continue; // losgekoppelde/verwijderde asset: overslaan
+
+            $asset = $assetModels->get($assetId);
+            if (! $asset) continue;
+
+            $first = $group->first();
+            $line  = [
+                'asset_id' => (string) $assetId,
+                'price'    => number_format((float) $first->price_snapshot, 2, '.', ''),
+            ];
+
+            if ($asset->category === 'photobooth') {
+                $units = $group->pluck('unit_number')->filter()->sort()->values();
+                $line['units'] = $units->map(fn ($u) => (string) $u)->all();
+                $count = $units->count();
+            } else {
+                $line['selected'] = '1';
+                $line['quantity'] = (string) max(1, (int) $first->quantity);
+                $count = (int) $line['quantity'];
+            }
+
+            // Gratis/korting overnemen (new_amount = netto regelprijs).
+            $discount = (float) $group->sum('discount');
+            if ($group->contains(fn ($i) => $i->is_free)) {
+                $line['free'] = '1';
+            } elseif ($discount > 0) {
+                $gross = (float) $first->price_snapshot * $count;
+                $line['new_amount'] = number_format(max(0, $gross - $discount), 2, '.', '');
+            }
+
+            $assetsInput[$assetId] = $line;
+        }
+
+        $prefill['assets'] = $assetsInput;
+
+        return redirect()->route('bookings.create')
+            ->withInput($prefill)
+            ->with('success', "Boeking {$booking->booking_number} gedupliceerd — kies een datum en controleer de gegevens voordat je opslaat.");
     }
 
     public function store(Request $request): RedirectResponse
@@ -237,6 +338,8 @@ class BookingController extends Controller
             'assets.*.asset_id'    => ['nullable', 'exists:assets,id'],
             'assets.*.quantity'    => ['nullable', 'integer', 'min:1'],
             'assets.*.price'       => ['nullable', 'numeric', 'min:0'],
+            'assets.*.free'        => ['nullable', 'boolean'],
+            'assets.*.new_amount'  => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $data['hide_prices'] = $request->boolean('hide_prices');
@@ -275,19 +378,15 @@ class BookingController extends Controller
             return back()->withInput()->withErrors(['availability' => implode(' ', $availErrors)]);
         }
 
-        // Totaalprijs: photobooths prijs × aantal units; overigen prijs × qty
-        $photobboothIds = Asset::where('category', 'photobooth')->pluck('id')->toArray();
-        $data['total_price'] = collect($assetsInput)->map(function ($i, $assetId) use ($photobboothIds) {
-            if (in_array((int) $assetId, $photobboothIds)) {
-                $units = array_filter(array_map('intval', $i['units'] ?? []));
-                return (float) ($i['price'] ?? 0) * count($units);
-            }
-            if (empty($i['selected'])) return 0;
-            return (float) ($i['price'] ?? 0) * max(1, (int) ($i['quantity'] ?? 1));
-        })->sum();
+        // Totaalprijs: regels (prijs × aantal/units) minus korting per regel
+        $data['total_price'] = $this->computeTotalPrice($assetsInput);
 
-        $booking = Booking::create($data);
-        $this->syncBookingItems($booking, $assetsInput);
+        // Boeking + regels atomisch wegschrijven: knalt de sync eruit, dan geen halve boeking.
+        $booking = DB::transaction(function () use ($data, $assetsInput) {
+            $booking = Booking::create($data);
+            $this->syncBookingItems($booking, $assetsInput);
+            return $booking;
+        });
 
         // Archiveer de gekoppelde lead als 'gewonnen'
         if (! empty($data['lead_id'])) {
@@ -330,9 +429,25 @@ class BookingController extends Controller
             $booking->update(['public_token' => \Illuminate\Support\Str::random(48)]);
         }
 
-        $booking->load(['lead', 'payments', 'items', 'account', 'deliveryStaff', 'pickupStaff', 'deliveryStaff2', 'pickupStaff2', 'stripTemplate']);
+        $booking->load(['lead', 'payments', 'items', 'account', 'deliveryStaff', 'pickupStaff', 'deliveryStaff2', 'pickupStaff2', 'stripTemplate', 'checklists.completedBy', 'checklistPhotos.uploadedBy', 'socialPosts']);
 
         return view('bookings.show', compact('booking'));
+    }
+
+    /** Social-instellingen van de boeking: toestemming + Instagram-handle van de klant. */
+    public function updateSocial(Request $request, Booking $booking): RedirectResponse
+    {
+        $data = $request->validate([
+            'social_allowed'   => ['nullable', 'boolean'],
+            'client_instagram' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $booking->update([
+            'social_allowed'   => (bool) ($data['social_allowed'] ?? false),
+            'client_instagram' => $data['client_instagram'] ?? null,
+        ]);
+
+        return back()->with('success', 'Social-instellingen opgeslagen.');
     }
 
     public function edit(Booking $booking): View
@@ -455,6 +570,8 @@ class BookingController extends Controller
             'assets.*.asset_id'    => ['nullable', 'exists:assets,id'],
             'assets.*.quantity'    => ['nullable', 'integer', 'min:1'],
             'assets.*.price'       => ['nullable', 'numeric', 'min:0'],
+            'assets.*.free'        => ['nullable', 'boolean'],
+            'assets.*.new_amount'  => ['nullable', 'numeric', 'min:0'],
             'strip_design_file'    => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif,webp,pdf', 'max:20480'],
             'mockup'               => ['nullable', 'boolean'],
             'delivery_staff_id'    => ['nullable', 'exists:staff,id'],
@@ -530,25 +647,21 @@ class BookingController extends Controller
             return back()->withInput()->withErrors(['availability' => implode(' ', $availErrors)]);
         }
 
-        // Totaalprijs: photobooths prijs × aantal units; overigen prijs × qty
-        $photobboothIds = Asset::where('category', 'photobooth')->pluck('id')->toArray();
-        $data['total_price'] = collect($assetsInput)->map(function ($i, $assetId) use ($photobboothIds) {
-            if (in_array((int) $assetId, $photobboothIds)) {
-                $units = array_filter(array_map('intval', $i['units'] ?? []));
-                return (float) ($i['price'] ?? 0) * count($units);
-            }
-            if (empty($i['selected'])) return 0;
-            return (float) ($i['price'] ?? 0) * max(1, (int) ($i['quantity'] ?? 1));
-        })->sum();
+        // Totaalprijs: regels (prijs × aantal/units) minus korting per regel
+        $data['total_price'] = $this->computeTotalPrice($assetsInput);
 
         // ── Bewaar oud state voor change detection ──
         $oudGalleryUrl    = $booking->gallery_url;
         $oudDesignUrl     = $booking->strip_design_url;
         $oudStripStatus   = $booking->strip_status;
 
-        $booking->update($data);
-        $booking->items()->delete();
-        $this->syncBookingItems($booking, $assetsInput);
+        // Boeking + regels atomisch bijwerken: anders kan een fout tijdens de sync
+        // een al bijgewerkte boeking zonder (of met halve) regels achterlaten.
+        DB::transaction(function () use ($booking, $data, $assetsInput) {
+            $booking->update($data);
+            $booking->items()->delete();
+            $this->syncBookingItems($booking, $assetsInput);
+        });
 
         // ── Mail triggers ──
         $booking->load('account');
@@ -824,6 +937,26 @@ class BookingController extends Controller
         return redirect()->route('bookings.show', $booking)->with('success', $msg);
     }
 
+    /** Handmatig MoneyMonk-factuurnummer koppelen/wijzigen/wissen (MoneyMonk heeft geen API) */
+    public function saveMoneymonkInvoiceNumber(Request $request, Booking $booking): RedirectResponse
+    {
+        abort_if($booking->account_id !== auth()->user()->account_id, 403);
+
+        $request->validate([
+            'moneymonk_invoice_number' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $number = trim((string) $request->input('moneymonk_invoice_number'));
+        $booking->update(['moneymonk_invoice_number' => $number !== '' ? $number : null]);
+
+        // back() zodat je vanuit het overzicht op het overzicht (met filters) blijft, en vanaf
+        // de boekingpagina op de boeking.
+        return back()->with(
+            'success',
+            $number !== '' ? '✅ MoneyMonk-factuurnummer opgeslagen.' : 'MoneyMonk-factuurnummer losgekoppeld.'
+        );
+    }
+
     /** Aanvullende factuur (handmatig in e-Boekhouden gemaakt) koppelen aan de boeking */
     public function addExtraInvoice(Request $request, Booking $booking): RedirectResponse
     {
@@ -1039,6 +1172,30 @@ class BookingController extends Controller
         );
     }
 
+    /** Herinnering "we hebben je fotostrip nog niet ontvangen — lever aan vóór deadline" versturen */
+    public function sendStripDeliveryReminderMail(Booking $booking): RedirectResponse
+    {
+        abort_if($booking->account_id !== auth()->user()->account_id, 403);
+
+        if (! $booking->customer_email) {
+            return back()->with('error', 'Deze boeking heeft geen e-mailadres van de klant.');
+        }
+        // Staat de strip al klaar voor productie, dan is een aanlever-herinnering niet nodig.
+        if ($booking->strip_status === 'ready') {
+            return back()->with('error', 'De fotostrip staat al op "Klaar voor productie" — een herinnering is niet nodig.');
+        }
+
+        $booking->load('account');
+        $sent = app(\App\Services\MailService::class)->send('customer_strip_delivery_reminder', $booking, $booking->customer_email);
+
+        return back()->with(
+            $sent ? 'success' : 'error',
+            $sent
+                ? '✅ Herinnering "fotostrip nog niet ontvangen" verstuurd naar ' . $booking->customer_email . '.'
+                : 'Versturen mislukt — controleer of de template "Fotostrip aanleveren herinnering (klant)" actief is in /mail-templates.'
+        );
+    }
+
     /** Boekingsbevestiging opnieuw sturen */
     public function resendConfirmation(Booking $booking): RedirectResponse
     {
@@ -1206,27 +1363,13 @@ class BookingController extends Controller
     }
 
     /** Personeel inplannen: overzicht alle aankomende boekingen */
-    public function staffPlanning(Request $request): View
+    /**
+     * Vervangen door het shift-systeem: personeel wordt niet meer per losse rit ingepland, maar
+     * via opengezette shifts. Oude links/bookmarks sturen we door naar de Shifts-planning.
+     */
+    public function staffPlanning(Request $request): RedirectResponse
     {
-        $staffMembers = Staff::where('is_active', true)->orderBy('name')->get();
-
-        $bookings = Booking::with(['deliveryStaff', 'pickupStaff', 'deliveryStaff2', 'pickupStaff2'])
-            ->whereIn('status', ['confirmed'])
-            ->where('event_date', '>=', now()->toDateString())
-            ->orderBy('event_date')
-            ->orderBy('delivery_at')
-            ->get();
-
-        // Aanmeldingen in één query ophalen (geen N+1), gegroepeerd op "booking_id|role"
-        $signups = RideSignup::with('staff')
-            ->whereIn('booking_id', $bookings->pluck('id'))
-            ->get()
-            ->groupBy(fn ($s) => $s->booking_id . '|' . $s->role);
-
-        // Publieke bord-URL voor de WhatsApp-groep
-        $boardUrl = route('rides.board', auth()->user()->account_id);
-
-        return view('bookings.staff-planning', compact('bookings', 'staffMembers', 'signups', 'boardUrl'));
+        return redirect()->route('shifts.index');
     }
 
     /** AJAX: sla bezorger/ophaler op voor één boeking */
@@ -1632,7 +1775,9 @@ class BookingController extends Controller
             // Bouw per slot een segment-rij
             for ($s = 0; $s < $numSlots; $s++) {
                 $unitNumber = $s + 1;
-                $label      = $numSlots > 1 ? $pb->name . ' ' . $unitNumber : $pb->name;
+                // Booth-naam indien ingesteld, anders "Naam 2" bij meerdere units, anders de assetnaam.
+                $boothName  = $pb->boothName($unitNumber);
+                $label      = $boothName ?: ($numSlots > 1 ? $pb->name . ' ' . $unitNumber : $pb->name);
 
                 // Unit-gebaseerde boekingen specifiek voor dit unit nummer
                 $slotBookings = $unitBased->filter(function ($b) use ($pb, $unitNumber) {
@@ -2393,43 +2538,95 @@ class BookingController extends Controller
         return $errors;
     }
 
+    /**
+     * Bereken één regel uit de assets-input: prijs, aantal, bruto, korting (incl. btw) en of hij gratis is.
+     * Korting: "gratis" = volledige regelprijs eraf; anders het ingevoerde bedrag, gemaximeerd op de regelprijs.
+     */
+    private function assetLine(Asset $asset, array $input): array
+    {
+        $price = isset($input['price']) && $input['price'] !== '' ? (float) $input['price'] : (float) $asset->price;
+
+        if ($asset->category === 'photobooth') {
+            $count = count(array_filter(array_map('intval', $input['units'] ?? [])));
+        } else {
+            $count = empty($input['selected']) ? 0 : max(1, (int) ($input['quantity'] ?? 1));
+        }
+
+        $gross = $price * $count;
+        $free  = ! empty($input['free']);
+
+        // Korting = oude regelprijs minus de ingevoerde NIEUWE prijs (nooit negatief, nooit meer dan bruto).
+        if ($free) {
+            $discount = $gross;
+        } elseif (isset($input['new_amount']) && (float) $input['new_amount'] > 0) {
+            // Nieuwe prijs ingevoerd → korting = oude − nieuwe (nooit negatief/boven bruto). 0/leeg = geen korting.
+            $discount = min(max(0, $gross - (float) $input['new_amount']), $gross);
+        } else {
+            $discount = 0;
+        }
+
+        return [
+            'price'    => $price,
+            'count'    => $count,
+            'gross'    => $gross,
+            'free'     => $free,
+            'discount' => round($discount, 2),
+            'net'      => round(max(0, $gross - $discount), 2),
+        ];
+    }
+
+    /** Netto totaalprijs van alle regels (incl. btw), korting meegerekend. */
+    private function computeTotalPrice(array $assetsInput): float
+    {
+        $assets = Asset::whereIn('id', array_keys($assetsInput))->get()->keyBy('id');
+
+        return round(collect($assetsInput)->map(function ($input, $assetId) use ($assets) {
+            $asset = $assets->get($assetId);
+            return $asset ? $this->assetLine($asset, (array) $input)['net'] : 0;
+        })->sum(), 2);
+    }
+
     private function syncBookingItems(Booking $booking, array $assetsInput): void
     {
         foreach ($assetsInput as $assetId => $input) {
             $asset = Asset::find($assetId);
             if (! $asset) continue;
 
+            $line = $this->assetLine($asset, (array) $input);
+
             if ($asset->category === 'photobooth') {
                 // Unit-gebaseerd: één BookingItem per geselecteerde unit
                 $units = array_values(array_filter(array_map('intval', $input['units'] ?? [])));
                 if (empty($units)) continue;
 
-                $price = isset($input['price']) && $input['price'] !== '' ? (float) $input['price'] : $asset->price;
+                foreach ($units as $idx => $unitNumber) {
+                    // Gratis → elke unit gratis; korting-bedrag → in z'n geheel op de eerste unit (totaal klopt).
+                    $unitDiscount = $line['free'] ? $line['price'] : ($idx === 0 ? $line['discount'] : 0);
 
-                foreach ($units as $unitNumber) {
                     BookingItem::create([
                         'booking_id'     => $booking->id,
                         'asset_id'       => $asset->id,
                         'name_snapshot'  => $asset->name,
-                        'price_snapshot' => $price,
+                        'price_snapshot' => $line['price'],
                         'quantity'       => 1,
                         'unit_number'    => $unitNumber,
+                        'discount'       => round($unitDiscount, 2),
+                        'is_free'        => $line['free'],
                     ]);
                 }
             } else {
                 // Hoeveelheid-gebaseerd: bestaand gedrag
                 if (empty($input['selected'])) continue;
 
-                $qty   = max(1, (int) ($input['quantity'] ?? 1));
-                $price = isset($input['price']) && $input['price'] !== '' ? (float) $input['price'] : $asset->price;
-
                 BookingItem::create([
                     'booking_id'     => $booking->id,
                     'asset_id'       => $asset->id,
                     'name_snapshot'  => $asset->name,
-                    'price_snapshot' => $price,
-                    'quantity'       => $qty,
+                    'price_snapshot' => $line['price'],
+                    'quantity'       => max(1, (int) ($input['quantity'] ?? 1)),
                     'unit_number'    => null,
+                    'discount'       => $line['discount'],
+                    'is_free'        => $line['free'],
                 ]);
             }
         }

@@ -112,8 +112,8 @@
                     $datum = $r['datum'];
                     $adres = collect([$b->event_address, $b->event_postcode, $b->event_city])->filter()->implode(', ');
                     $note = $briefing->noteFor($b->id, $role);
-                    $photobooths = $b->items->filter(fn($i) => $i->asset && $i->asset->category === 'photobooth');
-                    $extras = $b->items->filter(fn($i) => $i->asset && $i->asset->category !== 'photobooth');
+                    $photobooths = $b->items->filter(fn($i) => $i->asset && $i->asset->category === 'photobooth' && ! $i->asset->hide_from_delivery);
+                    $extras = $b->items->filter(fn($i) => $i->asset && $i->asset->category !== 'photobooth' && ! $i->asset->hide_from_delivery);
                 @endphp
                 <div class="rit-card {{ $role }}">
                     <div class="rit-title">
@@ -144,7 +144,10 @@
                         <span class="label">📦 Meenemen:</span>
                         <ul>
                             @foreach($photobooths as $it)
-                                <li>📷 {{ $it->asset->name }}@if($it->unit_number) — unit {{ $it->unit_number }}@endif</li>
+                                <li>📷 {{ $it->asset->name }}@if($it->unit_number) — {{ $it->asset->unitTag($it->unit_number) }}@endif</li>
+                                @foreach($it->asset->loadItems() as $li)
+                                    <li style="color:#64748b;">↳ {{ $li }}</li>
+                                @endforeach
                             @endforeach
                             @foreach($extras as $it)
                                 <li>
@@ -153,6 +156,9 @@
                                     @else ✨ @endif
                                     {{ $it->asset->name }}@if($it->quantity > 1) ×{{ $it->quantity }}@endif
                                 </li>
+                                @foreach($it->asset->loadItems() as $li)
+                                    <li style="color:#64748b;">↳ {{ $li }}</li>
+                                @endforeach
                             @endforeach
                         </ul>
                     </div>
@@ -182,7 +188,7 @@
         @foreach($byUnit as $unit)
         <div class="unit-block">
             <div class="unit-header">
-                📷 {{ $unit['asset_name'] }}@if($unit['unit_number']) <span class="unit-no">— unit {{ $unit['unit_number'] }}</span>@endif
+                📷 {{ $unit['asset_name'] }}@if($unit['unit_number']) <span class="unit-no">— {{ $unit['unit_label'] }}</span>@endif
                 &nbsp;·&nbsp; {{ $unit['movements']->count() }} {{ $unit['movements']->count() === 1 ? 'rit' : 'ritten' }}
             </div>
             <div class="timeline">

@@ -19,6 +19,10 @@ use App\Http\Controllers\StaffPortalController;
 use App\Http\Controllers\StaffHoursController;
 use App\Http\Controllers\CanvaTemplateController;
 use App\Http\Controllers\BriefingController;
+use App\Http\Controllers\ChecklistController;
+use App\Http\Controllers\ChecklistStepController;
+use App\Http\Controllers\SocialQueueController;
+use App\Http\Controllers\SocialApprovalController;
 use Illuminate\Support\Facades\Route;
 
 // iCal feed (geen auth, token-beveiligd)
@@ -33,13 +37,36 @@ Route::post('/medewerker/{token}/uren/{hoursId}/combineer-terug', [StaffPortalCo
 Route::post('/medewerker/{token}/aanmelden', [StaffPortalController::class, 'signup'])->name('staff.portal.signup');
 Route::post('/medewerker/{token}/kan-niet', [StaffPortalController::class, 'decline'])->name('staff.portal.decline');
 Route::post('/medewerker/{token}/afmelden', [StaffPortalController::class, 'withdraw'])->name('staff.portal.withdraw');
+Route::post('/medewerker/{token}/storing', [StaffPortalController::class, 'reportIncident'])->name('staff.portal.incident');
+Route::post('/medewerker/{token}/melding', [StaffPortalController::class, 'submitReport'])->name('staff.portal.report');
+Route::post('/medewerker/{token}/shift-aanmelden', [StaffPortalController::class, 'shiftSignup'])->name('staff.portal.shift-signup');
+Route::post('/medewerker/{token}/shift-afmelden', [StaffPortalController::class, 'shiftWithdraw'])->name('staff.portal.shift-withdraw');
+
+// Bezorger-checklist per boeking (login-loos, token-beveiligd)
+Route::get('/medewerker/{token}/checklist/{booking}', [ChecklistController::class, 'show'])->name('staff.checklist')->whereNumber('booking');
+Route::post('/medewerker/{token}/checklist/{booking}/stap', [ChecklistController::class, 'toggleStep'])->name('staff.checklist.step')->whereNumber('booking');
+Route::post('/medewerker/{token}/checklist/{booking}/notitie', [ChecklistController::class, 'saveNote'])->name('staff.checklist.note')->whereNumber('booking');
+Route::post('/medewerker/{token}/checklist/{booking}/foto', [ChecklistController::class, 'uploadPhoto'])->name('staff.checklist.photo')->whereNumber('booking');
+Route::post('/medewerker/{token}/checklist/{booking}/storing', [ChecklistController::class, 'reportStoring'])->name('staff.checklist.storing')->whereNumber('booking');
+Route::post('/medewerker/{token}/checklist/{booking}/social-klaar', [ChecklistController::class, 'markSocialReady'])->name('staff.checklist.social-ready')->whereNumber('booking');
+Route::post('/medewerker/{token}/checklist/{booking}/social-tekst', [ChecklistController::class, 'saveSocialCaption'])->name('staff.checklist.social-caption')->whereNumber('booking');
+
+// Social-post akkoordpagina (login-loos, CSRF op de acties, eenmalig + 14 dagen geldig)
+Route::get('/social/akkoord/{token}', [SocialApprovalController::class, 'show'])->name('social.approval');
+Route::post('/social/akkoord/{token}/akkoord', [SocialApprovalController::class, 'approve'])->name('social.approval.approve');
+Route::post('/social/akkoord/{token}/afwijzen', [SocialApprovalController::class, 'reject'])->name('social.approval.reject');
+Route::post('/medewerker/{token}/checklist-foto/{photo}', [ChecklistController::class, 'updatePhoto'])->name('staff.checklist.photo.update')->whereNumber('photo');
+Route::delete('/medewerker/{token}/checklist-foto/{photo}', [ChecklistController::class, 'deletePhoto'])->name('staff.checklist.photo.delete')->whereNumber('photo');
 
 // Publiek open-rittenbord (read-only, voor delen in WhatsApp-groep)
 Route::get('/ritten/{account}', [\App\Http\Controllers\RidesBoardController::class, 'show'])->name('rides.board');
+// Publiek shift-bord (read-only) — vervangt het ritten-bord
+Route::get('/shifts-bord/{account}', [\App\Http\Controllers\ShiftsBoardController::class, 'show'])->name('shifts.board');
 
 // Publiek productiebord (geen login) — vervangt Google Drive voor de photobooths
 Route::get('/productie/{token}', [\App\Http\Controllers\ProductionController::class, 'board'])->name('production.board');
 Route::get('/productie/{token}/download/{booking}', [\App\Http\Controllers\ProductionController::class, 'download'])->name('production.download');
+Route::get('/productie/{token}/download/{booking}/extra/{index}', [\App\Http\Controllers\ProductionController::class, 'downloadExtra'])->name('production.download.extra');
 
 // Webhook voor inkomende leads (bijv. Elementor) — geen auth, geen CSRF, token-beveiligd
 Route::post('/webhook/lead/{token}', [WebhookController::class, 'lead'])->name('webhook.lead');
@@ -83,6 +110,13 @@ Route::middleware('throttle:60,1')->group(function () {
 
     // Publieke galerij (branded wrapper met iframe)
     Route::get('/g/{token}', [\App\Http\Controllers\GalleryController::class, 'show'])->name('gallery.show');
+    // Eigen galerij (foto's van de eigen booth-software): bestanden, zip en de pagina van één gast
+    Route::get('/g/{token}/live', [\App\Http\Controllers\GalleryController::class, 'live'])->name('gallery.live');
+    Route::get('/g/{token}/live.json', [\App\Http\Controllers\GalleryController::class, 'liveData'])->name('gallery.live-data');
+    Route::get('/g/{token}/alles.zip', [\App\Http\Controllers\GalleryController::class, 'zip'])->name('gallery.zip');
+    Route::get('/g/{token}/f/{session}/{name}', [\App\Http\Controllers\GalleryController::class, 'file'])->name('gallery.file')->where(['session' => '[A-Za-z0-9._\-]+', 'name' => '[A-Za-z0-9._\-]+']);
+    Route::get('/s/{token}', [\App\Http\Controllers\BoothShareController::class, 'show'])->name('booth-share.show')->where('token', '[A-Za-z0-9]{16,40}');
+    Route::get('/s/{token}/f/{name}', [\App\Http\Controllers\BoothShareController::class, 'file'])->name('booth-share.file')->where(['token' => '[A-Za-z0-9]{16,40}', 'name' => '[A-Za-z0-9._\-]+']);
 });
 
 // Betaling webhook — geen CSRF, geen throttle (Mollie server-to-server)
@@ -112,6 +146,7 @@ Route::middleware('auth')->group(function () {
     Route::get('leads/{lead}/contact-log', [LeadController::class, 'contactLog'])->name('leads.contact-log');
     Route::post('leads/{lead}/contact', [LeadController::class, 'logContact'])->name('leads.log-contact');
     Route::post('leads/{lead}/afwijzen', [LeadController::class, 'afwijzen'])->name('leads.afwijzen');
+    Route::post('leads/{lead}/geen-beschikbaarheid', [LeadController::class, 'geenBeschikbaarheid'])->name('leads.geen-beschikbaarheid');
     Route::post('leads/{lead}/akkoord', [LeadController::class, 'akkoord'])->name('leads.akkoord');
     Route::patch('leads/{lead}/follow-up', [LeadController::class, 'updateFollowUp'])->name('leads.follow-up');
     Route::patch('leads/{lead}/kans', [LeadController::class, 'updateChance'])->name('leads.kans');
@@ -132,6 +167,8 @@ Route::middleware('auth')->group(function () {
     Route::post('shifts/{shift}/jobs', [\App\Http\Controllers\ShiftController::class, 'attachJob'])->name('shifts.jobs.attach');
     Route::post('shifts/{shift}/reorder', [\App\Http\Controllers\ShiftController::class, 'reorder'])->name('shifts.reorder');
     Route::post('shifts/{shift}/recompute', [\App\Http\Controllers\ShiftController::class, 'recompute'])->name('shifts.recompute');
+    Route::post('shifts/{shift}/toggle-open', [\App\Http\Controllers\ShiftController::class, 'toggleOpen'])->name('shifts.toggle-open');
+    Route::post('shifts/{shift}/assign-signup', [\App\Http\Controllers\ShiftController::class, 'assignSignup'])->name('shifts.assign-signup');
     Route::delete('shift-jobs/{job}', [\App\Http\Controllers\ShiftController::class, 'detachJob'])->name('shifts.jobs.detach');
     Route::patch('shift-jobs/{job}', [\App\Http\Controllers\ShiftController::class, 'updateJob'])->name('shifts.jobs.update');
     Route::post('bookings/{booking}/assign-staff', [BookingController::class, 'assignStaff'])->name('bookings.assign-staff');
@@ -141,11 +178,15 @@ Route::middleware('auth')->group(function () {
     Route::get('bookings/day-logistics', [BookingController::class, 'dayLogistics'])->name('bookings.day-logistics');
     Route::get('bookings/{booking}/design-modal', [BookingController::class, 'designModal'])->name('bookings.design-modal');
     Route::post('bookings/{booking}/gallery', [BookingController::class, 'saveGallery'])->name('bookings.save-gallery');
+    Route::post('bookings/{booking}/booth-instellingen', [\App\Http\Controllers\BoothSettingsController::class, 'updateBooking'])->name('bookings.booth-settings');
+    Route::get('bookings/{booking}/booth-gegevens.csv', [\App\Http\Controllers\BoothSettingsController::class, 'exportLeads'])->name('bookings.booth-leads');
+    Route::post('bookings/{booking}/booth-galerij-vrijgeven', [\App\Http\Controllers\BoothGalleryController::class, 'release'])->name('bookings.release-booth-gallery');
     Route::post('bookings/{booking}/gallery-overslaan', [BookingController::class, 'skipGallery'])->name('bookings.skip-gallery');
     Route::post('bookings/{booking}/create-invoice', [BookingController::class, 'createInvoice'])->name('bookings.create-invoice');
     Route::post('bookings/{booking}/sync-invoice', [BookingController::class, 'syncInvoiceStatus'])->name('bookings.sync-invoice');
     Route::post('bookings/sync-all-payments', [BookingController::class, 'syncAllPayments'])->name('bookings.sync-all-payments');
     Route::post('bookings/{booking}/manual-invoice', [BookingController::class, 'saveManualInvoiceNumber'])->name('bookings.manual-invoice');
+    Route::post('bookings/{booking}/moneymonk-invoice', [BookingController::class, 'saveMoneymonkInvoiceNumber'])->name('bookings.moneymonk-invoice');
     Route::post('bookings/{booking}/extra-invoice', [BookingController::class, 'addExtraInvoice'])->name('bookings.extra-invoice.add');
     Route::delete('bookings/{booking}/extra-invoice/{index}', [BookingController::class, 'removeExtraInvoice'])->name('bookings.extra-invoice.remove');
     Route::post('bookings/{booking}/skip-invoice', [BookingController::class, 'toggleSkipInvoice'])->name('bookings.skip-invoice');
@@ -156,10 +197,12 @@ Route::middleware('auth')->group(function () {
     Route::post('bookings/{booking}/verstuur-tijden-mail', [BookingController::class, 'sendTimesMail'])->name('bookings.send-times-mail');
     Route::post('bookings/{booking}/verstuur-factuur-mail', [BookingController::class, 'sendInvoiceReadyMail'])->name('bookings.send-invoice-mail');
     Route::post('bookings/{booking}/verstuur-strip-herinnering', [BookingController::class, 'sendStripReminderMail'])->name('bookings.send-strip-reminder');
+    Route::post('bookings/{booking}/verstuur-strip-aanlever-herinnering', [BookingController::class, 'sendStripDeliveryReminderMail'])->name('bookings.send-strip-delivery-reminder');
     Route::post('bookings/{booking}/strip-design', [BookingController::class, 'uploadStripDesign'])->name('bookings.strip-design');
     Route::delete('bookings/{booking}/strip-design', [BookingController::class, 'deleteStripDesign'])->name('bookings.strip-design-delete');
     Route::delete('bookings/{booking}/delivery-image', [BookingController::class, 'deleteDeliveryImage'])->name('bookings.delivery-image-delete');
     Route::post('bookings/{booking}/strip-status', [BookingController::class, 'updateStripStatus'])->name('bookings.strip-status');
+    Route::get('bookings/{booking}/dupliceren', [BookingController::class, 'duplicate'])->name('bookings.duplicate');
     Route::resource('bookings', BookingController::class);
 
     // Offertes
@@ -168,6 +211,11 @@ Route::middleware('auth')->group(function () {
 
     // Assets (voorraad)
     Route::resource('assets', AssetController::class);
+
+    // Photobooth-storingen (log per booth)
+    Route::post('assets/{asset}/storingen', [\App\Http\Controllers\PhotoboothIncidentController::class, 'store'])->name('assets.incidents.store');
+    Route::post('photobooth-storingen/{incident}/oplossen', [\App\Http\Controllers\PhotoboothIncidentController::class, 'resolve'])->name('incidents.resolve');
+    Route::delete('photobooth-storingen/{incident}', [\App\Http\Controllers\PhotoboothIncidentController::class, 'destroy'])->name('incidents.destroy');
     Route::resource('staff', StaffController::class)->except(['show']);
 
     // Canva templates galerij (admin beheert)
@@ -180,6 +228,9 @@ Route::middleware('auth')->group(function () {
     Route::post('design-templates/upload', [\App\Http\Controllers\DesignTemplateController::class, 'upload'])->name('design-templates.upload');
     Route::post('design-templates/{designTemplate}/approve', [\App\Http\Controllers\DesignTemplateController::class, 'approve'])->name('design-templates.approve');
     Route::post('design-templates/{designTemplate}/reject', [\App\Http\Controllers\DesignTemplateController::class, 'reject'])->name('design-templates.reject');
+    Route::post('design-templates/bulk-approve', [\App\Http\Controllers\DesignTemplateController::class, 'bulkApprove'])->name('design-templates.bulk-approve');
+    Route::post('design-templates/bulk-reject', [\App\Http\Controllers\DesignTemplateController::class, 'bulkReject'])->name('design-templates.bulk-reject');
+    Route::post('design-templates/bulk-recategorize', [\App\Http\Controllers\DesignTemplateController::class, 'bulkRecategorize'])->name('design-templates.bulk-recategorize');
     Route::post('design-templates/{designTemplate}/recategorize', [\App\Http\Controllers\DesignTemplateController::class, 'recategorize'])->name('design-templates.recategorize');
     Route::delete('design-templates/{designTemplate}', [\App\Http\Controllers\DesignTemplateController::class, 'destroy'])->name('design-templates.destroy');
     Route::post('design-template-categories', [\App\Http\Controllers\DesignTemplateController::class, 'storeCategory'])->name('design-templates.categories.store');
@@ -190,6 +241,9 @@ Route::middleware('auth')->group(function () {
     Route::post('design-elements/upload', [\App\Http\Controllers\DesignElementController::class, 'upload'])->name('design-elements.upload');
     Route::post('design-elements/{designElement}/approve', [\App\Http\Controllers\DesignElementController::class, 'approve'])->name('design-elements.approve');
     Route::post('design-elements/{designElement}/reject', [\App\Http\Controllers\DesignElementController::class, 'reject'])->name('design-elements.reject');
+    Route::post('design-elements/bulk-approve', [\App\Http\Controllers\DesignElementController::class, 'bulkApprove'])->name('design-elements.bulk-approve');
+    Route::post('design-elements/bulk-reject', [\App\Http\Controllers\DesignElementController::class, 'bulkReject'])->name('design-elements.bulk-reject');
+    Route::post('design-elements/bulk-recategorize', [\App\Http\Controllers\DesignElementController::class, 'bulkRecategorize'])->name('design-elements.bulk-recategorize');
     Route::post('design-elements/{designElement}/recategorize', [\App\Http\Controllers\DesignElementController::class, 'recategorize'])->name('design-elements.recategorize');
     Route::delete('design-elements/{designElement}', [\App\Http\Controllers\DesignElementController::class, 'destroy'])->name('design-elements.destroy');
     Route::post('design-element-categories', [\App\Http\Controllers\DesignElementController::class, 'storeCategory'])->name('design-elements.categories.store');
@@ -218,6 +272,8 @@ Route::middleware('auth')->group(function () {
     Route::get('productie-bestanden', [\App\Http\Controllers\ProductionController::class, 'index'])->name('production.index');
     Route::post('productie-bestanden/{booking}', [\App\Http\Controllers\ProductionController::class, 'upload'])->name('production.upload');
     Route::delete('productie-bestanden/{booking}', [\App\Http\Controllers\ProductionController::class, 'destroy'])->name('production.destroy');
+    Route::post('productie-bestanden/{booking}/extra', [\App\Http\Controllers\ProductionController::class, 'uploadExtra'])->name('production.extra.upload');
+    Route::delete('productie-bestanden/{booking}/extra/{index}', [\App\Http\Controllers\ProductionController::class, 'destroyExtra'])->name('production.extra.destroy');
 
     // Briefings (PDF voor medewerker)
     Route::resource('briefings', BriefingController::class)->except(['show']);
@@ -242,10 +298,30 @@ Route::middleware('auth')->group(function () {
 
     // Admin
     Route::get('admin/gebruikers', [AdminController::class, 'users'])->name('admin.users');
+    // Bezorger-checklist: stappen beheren per fase
+    Route::get('admin/checklist', [ChecklistStepController::class, 'index'])->name('admin.checklist');
+    Route::post('admin/checklist', [ChecklistStepController::class, 'store'])->name('admin.checklist.store');
+    Route::put('admin/checklist/{step}', [ChecklistStepController::class, 'update'])->name('admin.checklist.update')->whereNumber('step');
+    Route::delete('admin/checklist/{step}', [ChecklistStepController::class, 'destroy'])->name('admin.checklist.destroy')->whereNumber('step');
+    // Social-media queue (Insta-waardige foto's uit de checklist)
+    Route::get('social-media', [SocialQueueController::class, 'index'])->name('social.index');
+    Route::post('social-media/boeking/{booking}/geplaatst', [SocialQueueController::class, 'togglePostedBooking'])->name('social.posted')->whereNumber('booking');
+    Route::post('social-media/testwebhook', [SocialQueueController::class, 'testWebhook'])->name('social.test-webhook');
+    Route::post('social-media/token', [SocialQueueController::class, 'createToken'])->name('social.token.create');
+    Route::delete('social-media/token/{token}', [SocialQueueController::class, 'revokeToken'])->name('social.token.revoke')->whereNumber('token');
+    Route::post('bookings/{booking}/social-reset', [SocialQueueController::class, 'resetSocialReady'])->name('social.reset')->whereNumber('booking');
+    Route::post('bookings/{booking}/social', [BookingController::class, 'updateSocial'])->name('bookings.social')->whereNumber('booking');
     Route::get('admin/gebruikers/nieuw', [AdminController::class, 'createUser'])->name('admin.users.create');
     Route::post('admin/gebruikers', [AdminController::class, 'storeUser'])->name('admin.users.store');
     Route::get('admin/gebruikers/{user}/bewerken', [AdminController::class, 'editUser'])->name('admin.users.edit');
     Route::put('admin/gebruikers/{user}', [AdminController::class, 'updateUser'])->name('admin.users.update');
+    // Booths (eigen photobooth-software: koppelen, updatekanaal, functies, status)
+    Route::get('admin/booths', [\App\Http\Controllers\BoothController::class, 'index'])->name('booths.index');
+    Route::post('admin/booths', [\App\Http\Controllers\BoothController::class, 'store'])->name('booths.store');
+    Route::put('admin/booths/{booth}', [\App\Http\Controllers\BoothController::class, 'update'])->name('booths.update')->whereNumber('booth');
+    Route::post('admin/booths/{booth}/intrekken', [\App\Http\Controllers\BoothController::class, 'revoke'])->name('booths.revoke')->whereNumber('booth');
+    Route::post('admin/booth-standaard', [\App\Http\Controllers\BoothSettingsController::class, 'updateAccount'])->name('booths.defaults');
+    Route::post('admin/booth-versies/{release}/kanaal', [\App\Http\Controllers\BoothController::class, 'releaseChannel'])->name('booths.release-channel');
     Route::get('admin/instellingen', [AdminController::class, 'settings'])->name('admin.settings');
     Route::put('admin/instellingen/{account}', [AdminController::class, 'updateSettings'])->name('admin.settings.update');
 });
@@ -271,12 +347,6 @@ $todoRoutes = function () {
     Route::get('crm',            [TodoController::class, 'crm'])->name('crm');
     Route::get('klaar',          [TodoController::class, 'klaar'])->name('klaar');
     Route::get('zoeken',         [TodoController::class, 'zoeken'])->name('zoeken');
-    // Booths (eigen photobooth-software: koppelen, updatekanaal, functies, status)
-    Route::get('admin/booths', [\App\Http\Controllers\BoothController::class, 'index'])->name('booths.index');
-    Route::post('admin/booths', [\App\Http\Controllers\BoothController::class, 'store'])->name('booths.store');
-    Route::put('admin/booths/{booth}', [\App\Http\Controllers\BoothController::class, 'update'])->name('booths.update')->whereNumber('booth');
-    Route::post('admin/booths/{booth}/intrekken', [\App\Http\Controllers\BoothController::class, 'revoke'])->name('booths.revoke')->whereNumber('booth');
-    Route::post('admin/booth-versies/{release}/kanaal', [\App\Http\Controllers\BoothController::class, 'releaseChannel'])->name('booths.release-channel');
     Route::get('lijst/{taskList}', [TodoController::class, 'lijst'])->name('lijst');
 
     Route::get('manifest.webmanifest', function () {
@@ -313,6 +383,7 @@ $todoRoutes = function () {
     Route::post('items/{task}/toggle',   [TodoController::class, 'toggle'])->name('items.toggle');
     Route::post('items/{task}/flag',     [TodoController::class, 'flag'])->name('items.flag');
     Route::post('items/{task}/snooze',   [TodoController::class, 'snooze'])->name('items.snooze');
+    Route::post('items/{task}/plan',     [TodoController::class, 'plan'])->name('items.plan');
 };
 
 if ($todoDomain = config('todo.domain')) {

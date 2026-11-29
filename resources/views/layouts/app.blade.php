@@ -314,6 +314,15 @@
             /* Typische paginakop-rij (titel + knop) stapelt */
             .page-head, .list-head, .toolbar { flex-wrap: wrap; gap: .6rem; }
 
+            /* ── Catch-all tegen wegvallende/afgeknipte content op mobiel ──
+               (body heeft overflow-x:hidden, dus te brede content wordt geknipt;
+                deze regels laten alles binnen beeld blijven. Opt-out: .keep-flex / .keep-width) */
+            .content [style*="min-width"]:not(.keep-width) { min-width: 0 !important; }
+            .content [style*="display:flex"]:not(.keep-flex),
+            .content [style*="display: flex"]:not(.keep-flex) { flex-wrap: wrap; }
+            .content img, .content video { max-width: 100%; height: auto; }
+            .content pre, .content canvas, .content svg { max-width: 100%; }
+
             /* Grote titels iets kleiner */
             h1 { font-size: 1.4rem; }
             h2 { font-size: 1.15rem; }
@@ -372,11 +381,7 @@
             <span class="nav-label">Taken</span>
         </a>
         <span class="nav-section">Personeel</span>
-        <a href="{{ route('bookings.staff-planning') }}" class="nav-item mobile-hidden {{ request()->routeIs('bookings.staff-planning') || request()->routeIs('staff.*') ? 'active' : '' }}" data-tooltip="Team">
-            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-            <span class="nav-label">Team</span>
-        </a>
-        <a href="{{ route('shifts.index') }}" class="nav-item mobile-hidden {{ request()->routeIs('shifts.*') ? 'active' : '' }}" data-tooltip="Shifts">
+        <a href="{{ route('shifts.index') }}" class="nav-item mobile-hidden {{ request()->routeIs('shifts.*') || request()->routeIs('staff.*') ? 'active' : '' }}" data-tooltip="Shifts">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1"/></svg>
             <span class="nav-label">Shifts</span>
         </a>
@@ -401,30 +406,38 @@
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
             <span class="nav-label">Ontwerp-generator</span>
         </a>
-        <a href="{{ route('design-templates.index') }}" class="nav-item mobile-hidden {{ request()->routeIs('design-templates.*') ? 'active' : '' }}" data-tooltip="Templatebibliotheek">
+        <a href="{{ route('design-templates.index') }}" class="nav-item mobile-hidden {{ request()->routeIs('design-templates.*') ? 'active' : '' }}" data-tooltip="AI generaties">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5z M4 9h16 M9 3v18"/></svg>
-            <span class="nav-label">Templates</span>
+            <span class="nav-label">AI generaties</span>
         </a>
         <a href="{{ route('production.index') }}" class="nav-item mobile-hidden {{ request()->routeIs('production.*') ? 'active' : '' }}" data-tooltip="Productie-bestanden">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M7 10l5 5 5-5M12 15V3"/></svg>
             <span class="nav-label">Productie</span>
         </a>
-        <a href="{{ route('mail-templates.index') }}" class="nav-item mobile-hidden {{ request()->routeIs('mail-templates.*') ? 'active' : '' }}" data-tooltip="Mailtemplates">
+        <a href="{{ route('mail-templates.index') }}" class="nav-item mobile-hidden {{ request()->routeIs('mail-templates.*') ? 'active' : '' }}" data-tooltip="Mail templates">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-            <span class="nav-label">Templates</span>
+            <span class="nav-label">Mail templates</span>
+        </a>
+        <a href="{{ route('social.index') }}" class="nav-item mobile-hidden {{ request()->routeIs('social.*') ? 'active' : '' }}" data-tooltip="Social media">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span class="nav-label">Social media</span>
         </a>
         @if(auth()->user()->isAdmin())
         <span class="nav-section">Admin</span>
+        <a href="{{ route('admin.users') }}" class="nav-item mobile-hidden {{ request()->routeIs('admin.users*') ? 'active' : '' }}" data-tooltip="Gebruikers">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+            <span class="nav-label">Gebruikers</span>
+        </a>
+        <a href="{{ route('admin.checklist') }}" class="nav-item mobile-hidden {{ request()->routeIs('admin.checklist*') ? 'active' : '' }}" data-tooltip="Bezorger-checklist">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+            <span class="nav-label">Checklist</span>
+        </a>
         @if(auth()->user()->account?->type === 'headquarters')
         <a href="{{ route('booths.index') }}" class="nav-item mobile-hidden {{ request()->routeIs('booths.*') ? 'active' : '' }}" data-tooltip="Booths">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             <span class="nav-label">Booths</span>
         </a>
         @endif
-        <a href="{{ route('admin.users') }}" class="nav-item mobile-hidden {{ request()->routeIs('admin.users*') ? 'active' : '' }}" data-tooltip="Gebruikers">
-            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-            <span class="nav-label">Gebruikers</span>
-        </a>
         <a href="{{ route('admin.settings') }}" class="nav-item mobile-hidden {{ request()->routeIs('admin.settings*') ? 'active' : '' }}" data-tooltip="Instellingen">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             <span class="nav-label">Instellingen</span>
@@ -449,10 +462,6 @@
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
             Taken
         </a>
-        <a href="{{ route('bookings.staff-planning') }}" class="meer-item {{ request()->routeIs('bookings.staff-planning') || request()->routeIs('staff.*') ? 'active' : '' }}">
-            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-            Inplannen
-        </a>
         <a href="{{ route('staff-hours.index') }}" class="meer-item {{ request()->routeIs('staff-hours.*') ? 'active' : '' }}">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
             Uren
@@ -463,7 +472,7 @@
         </a>
         <a href="{{ route('mail-templates.index') }}" class="meer-item {{ request()->routeIs('mail-templates.*') ? 'active' : '' }}">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-            Mailtemplates
+            Mail templates
         </a>
         <a href="{{ route('shifts.index') }}" class="meer-item {{ request()->routeIs('shifts.*') ? 'active' : '' }}">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
@@ -479,16 +488,10 @@
         </a>
         <a href="{{ route('design-templates.index') }}" class="meer-item {{ request()->routeIs('design-templates.*') ? 'active' : '' }}">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5z M4 9h16 M9 3v18"/></svg>
-            Templatebibliotheek
+            AI generaties
         </a>
         <a href="{{ route('production.index') }}" class="meer-item {{ request()->routeIs('production.*') ? 'active' : '' }}">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M7 10l5 5 5-5M12 15V3"/></svg>
-        @if(auth()->user()->account?->type === 'headquarters')
-        <a href="{{ route('booths.index') }}" class="meer-item {{ request()->routeIs('booths.*') ? 'active' : '' }}">
-            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-            Booths
-        </a>
-        @endif
             Productie
         </a>
         @if(auth()->user()->isAdmin())
@@ -497,6 +500,12 @@
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
             Gebruikers
         </a>
+        @if(auth()->user()->account?->type === 'headquarters')
+        <a href="{{ route('booths.index') }}" class="meer-item {{ request()->routeIs('booths.*') ? 'active' : '' }}">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            Booths
+        </a>
+        @endif
         <a href="{{ route('admin.settings') }}" class="meer-item {{ request()->routeIs('admin.settings*') ? 'active' : '' }}">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             Instellingen

@@ -181,6 +181,16 @@
     .dg-step-nav-btn { font-size: .82rem; font-weight: 700; color: #64748b; background: #fff; border: 1px solid #e2e8f0; border-radius: .5rem; padding: .5rem .9rem; cursor: pointer; }
     .dg-step-nav-btn:hover { background: #f8fafc; }
     .dg-finish-card { border: 1px solid #e2e8f0; border-radius: .75rem; background: #fff; padding: 1.5rem; text-align: center; }
+
+    /* ── Fase 1: editor-toolbar + snapping-hulplijnen ── */
+    .dg-editor-toolbar { display: flex; align-items: center; gap: .2rem; margin-right: auto; flex-wrap: wrap; }
+    .dg-tb-btn { width: 1.9rem; height: 1.9rem; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #e2e8f0; background: #fff; border-radius: .4rem; cursor: pointer; font-size: .9rem; line-height: 1; color: #334155; padding: 0; }
+    .dg-tb-btn:hover:not(:disabled) { background: #f5f3ff; border-color: #c4b5fd; }
+    .dg-tb-btn:disabled { opacity: .35; cursor: default; }
+    .dg-tb-sep { width: 1px; height: 1.2rem; background: #e2e8f0; margin: 0 .25rem; }
+    .dg-guide { position: absolute; pointer-events: none; z-index: 60; display: none; }
+    .dg-guide-v { top: 0; bottom: 0; width: 0; border-left: 1px dashed #ec4899; }
+    .dg-guide-h { left: 0; right: 0; height: 0; border-top: 1px dashed #ec4899; }
 </style>
 
 @php $dgMode = $dgMode ?? 'admin'; @endphp
@@ -438,9 +448,11 @@
                     <label class="dg-label" for="dg-text-spacing">Letterafstand <span id="dg-text-spacing-val" style="font-weight:600;color:#7c3aed;">—</span></label>
                     <input id="dg-text-spacing" type="range" min="-0.05" max="0.5" step="0.01" value="0" style="width:100%;" oninput="dgUpdateActiveText()">
                 </div>
-                <div style="display:flex;gap:.5rem;margin-top:1rem;">
-                    <button type="button" class="dg-logo-list-btn" onclick="dgCenterActiveText()">↔ Centreren</button>
-                    <button type="button" class="dg-logo-list-btn danger" onclick="dgRemoveActiveText()">✕ Deze tekst verwijderen</button>
+                <div style="display:flex;gap:.5rem;margin-top:1rem;flex-wrap:wrap;">
+                    <button type="button" class="dg-logo-list-btn" onclick="dgAlignSelected('x')">↔ Horizontaal</button>
+                    <button type="button" class="dg-logo-list-btn" onclick="dgAlignSelected('y')">↕ Verticaal</button>
+                    <button type="button" class="dg-logo-list-btn" onclick="dgDuplicateSelected()">⧉ Dupliceren</button>
+                    <button type="button" class="dg-logo-list-btn danger" onclick="dgRemoveActiveText()">✕ Verwijderen</button>
                 </div>
             </div>
             <p id="dg-text-hint" class="dg-hint" style="margin-top:.6rem;">Klik op een tekst in het voorbeeld om 'm te bewerken.</p>
@@ -499,7 +511,17 @@
             <div class="dg-result">
                 <div class="dg-result-head">
                     @if($results['ok'])
-                        <label class="dg-preview-mode-toggle">
+                        <div class="dg-editor-toolbar">
+                            <button type="button" class="dg-tb-btn" id="dg-undo" title="Ongedaan maken (Ctrl/⌘+Z)" onclick="dgUndo()" disabled>↶</button>
+                            <button type="button" class="dg-tb-btn" id="dg-redo" title="Opnieuw (Ctrl/⌘+Shift+Z)" onclick="dgRedo()" disabled>↷</button>
+                            <span class="dg-tb-sep"></span>
+                            <button type="button" class="dg-tb-btn" id="dg-dup" title="Dupliceren (Ctrl/⌘+D)" onclick="dgDuplicateSelected()" disabled>⧉</button>
+                            <button type="button" class="dg-tb-btn" id="dg-del" title="Verwijderen (Del)" onclick="dgDeleteSelected()" disabled>🗑️</button>
+                            <span class="dg-tb-sep"></span>
+                            <button type="button" class="dg-tb-btn" id="dg-align-x" title="Horizontaal centreren" onclick="dgAlignSelected('x')" disabled>↔</button>
+                            <button type="button" class="dg-tb-btn" id="dg-align-y" title="Verticaal centreren" onclick="dgAlignSelected('y')" disabled>↕</button>
+                        </div>
+                        <label class="dg-preview-mode-toggle" style="margin-right:0;">
                             <input type="checkbox" id="dg-preview-mode-toggle" onchange="dgTogglePreviewMode()"> Preview modus
                         </label>
                     @endif

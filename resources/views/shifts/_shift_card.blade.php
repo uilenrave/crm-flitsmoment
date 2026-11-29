@@ -42,6 +42,33 @@
         </select>
     </div>
 
+    {{-- Open voor personeel: medewerkers melden zich aan, jij wijst toe --}}
+    <div class="shift-open">
+        @if($shift->isFull())
+            {{-- Volledig bezet: niets te openen --}}
+        @elseif($shift->is_open)
+            @php $yes = $shift->signups->where('response', 'yes'); @endphp
+            <div class="so-head">
+                <span class="so-badge">📣 Open voor personeel</span>
+                <button class="shift-open-toggle" data-open="1">🔒 Sluiten</button>
+            </div>
+            @if($yes->isEmpty())
+                <div class="so-empty">Nog geen aanmeldingen.</div>
+            @else
+                <div class="so-signups">
+                    @foreach($yes as $su)
+                        <div class="so-signup">
+                            <span>🙋 {{ $su->staff?->name ?? 'Onbekend' }}</span>
+                            <button class="shift-assign-btn" data-staff-id="{{ $su->staff_id }}">✓ Toewijzen</button>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        @else
+            <button class="shift-open-toggle" data-open="0">📣 Open voor personeel</button>
+        @endif
+    </div>
+
     <div class="shift-joblist droplist" data-shift-id="{{ $shift->id }}" data-role="shift">
         @forelse($shift->jobs as $job)
             @php $r = $rcJobs->get($job->id); @endphp
@@ -53,8 +80,17 @@
                     <span class="jr-label">{{ $job->icon() }} {{ $job->label() }}</span>
                     @if($job->booking)<span class="jr-cust">{{ $job->booking->customer_name }}</span>@endif
                     <span class="jr-loc">📍 {{ $job->locationLabel() }}</span>
+                    @if(($job->meta()['location'] ?? null) === 'event' && $job->booking?->in_ze_zone)
+                        @include('partials.ze_badge', ['booking' => $job->booking])
+                    @endif
                 </div>
                 <div class="jr-side">
+                    @php $tf = $job->meta()['time_field'] ?? null; @endphp
+                    @if($tf && $job->booking)
+                        <span class="jr-reqwrap" title="Afgesproken tijd ({{ $job->label() }}) — pas aan om de boeking bij te werken">🕒
+                            <input type="time" class="jr-reqtime" value="{{ $job->requiredAt() ? $job->requiredAt()->format('H:i') : '' }}">
+                        </span>
+                    @endif
                     <input type="number" class="jr-dur" value="{{ $job->duration_minutes }}" min="0" step="5" title="Werktijd (min)"><span class="jr-min">min</span>
                     <button class="jr-remove" title="Uit shift halen">✕</button>
                 </div>

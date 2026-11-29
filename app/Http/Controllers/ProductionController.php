@@ -28,7 +28,7 @@ class ProductionController extends Controller
             ->where('status', 'confirmed')
             ->whereDate('event_date', '>=', now()->toDateString())
             ->orderBy('event_date')
-            ->get(['id', 'booking_number', 'customer_name', 'event_date', 'production_file_path', 'production_file_at']);
+            ->get(['id', 'booking_number', 'customer_name', 'event_date', 'production_file_path', 'production_file_at', 'extra_production_files']);
 
         return view('production.board', compact('account', 'bookings', 'token'));
     }
@@ -45,6 +45,24 @@ class ProductionController extends Controller
             $booking->production_file_path,
             "fotostrip-{$booking->booking_number}.png"
         );
+    }
+
+    /** Download een extra productie-ontwerp (ontwerp 2, 3, …) voor één boeking. */
+    public function downloadExtra(string $token, Booking $booking, int $index): StreamedResponse
+    {
+        $account = Account::where('production_token', $token)->firstOrFail();
+
+        abort_if($booking->account_id !== $account->id, 404);
+
+        $extras = (array) $booking->extra_production_files;
+        $path   = $extras[$index]['path'] ?? null;
+
+        abort_if(! $path || ! Storage::disk('public')->exists($path), 404, 'Geen productiebestand beschikbaar.');
+
+        // Ontwerpnummer = positie in de volledige lijst (primair telt als 1).
+        $nr = ($booking->production_file_path ? 2 : 1) + $index;
+
+        return Storage::disk('public')->download($path, "fotostrip-{$booking->booking_number}-ontwerp{$nr}.png");
     }
 
     // ──────────────────────────────────────────────────────────────
@@ -97,5 +115,39 @@ class ProductionController extends Controller
         $booking->update(['production_file_path' => null, 'production_file_at' => null]);
 
         return back()->with('success', 'Productiebestand verwijderd.');
+    }
+
+    /** Voeg een extra productie-ontwerp toe (zelden gebruikt). Raakt strip_status niet aan. */
+    public function uploadExtra(Request $request, Booking $booking): RedirectResponse
+    {
+        $request->validate([
+            'production_file' => ['required', 'file', 'mimes:png', 'max:20480'],
+        ]);
+
+        $filename = 'production/' . $booking->booking_number . '_extra_' . Str::random(8) . '.png';
+        Storage::disk('public')->put($filename, file_get_contents($request->file('production_file')->getRealPath()));
+
+        $extras   = (array) $booking->extra_production_files;
+        $extras[] = ['path' => $filename, 'name' => null, 'at' => now()->toDateTimeString()];
+
+        $booking->update(['extra_production_files' => array_values($extras)]);
+
+        return back()->with('success', "Extra ontwerp toegevoegd voor {$booking->booking_number}.");
+    }
+
+    /** Verwijder één extra productie-ontwerp (op positie $index in de lijst). */
+    public function destroyExtra(Booking $booking, int $index): RedirectResponse
+    {
+        $extras = (array) $booking->extra_production_files;
+
+        if (isset($extras[$index])) {
+            if (! empty($extras[$index]['path'])) {
+                Storage::disk('public')->delete($extras[$index]['path']);
+            }
+            unset($extras[$index]);
+            $booking->update(['extra_production_files' => array_values($extras) ?: null]);
+        }
+
+        return back()->with('success', 'Extra ontwerp verwijderd.');
     }
 }

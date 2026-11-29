@@ -1,6 +1,9 @@
 {{-- Eén goedgekeurde template in de bibliotheek: afbeelding + hercategoriseren + verwijderen. --}}
 <div class="dt-card">
-    <div class="dt-thumb"><img src="{{ $t->url }}" loading="lazy" alt=""></div>
+    <div class="dt-thumb" style="position:relative;">
+        <label class="dt-pick-wrap" title="Selecteren"><input type="checkbox" class="dt-pick" data-board="bg" value="{{ $t->id }}"></label>
+        <img src="{{ $t->url }}" loading="lazy" alt="">
+    </div>
     <div class="dt-card-body">
         @if($t->label)<div style="font-size:.76rem;font-weight:600;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ $t->label }}</div>@endif
         @if($t->usage_count > 0)<span class="dt-badge">🔁 {{ $t->usage_count }}× gebruikt</span>@endif

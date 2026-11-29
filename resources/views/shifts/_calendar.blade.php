@@ -11,6 +11,7 @@
         <button type="button"
                 class="cal-day {{ $d['in_month'] ? '' : 'cal-out' }} {{ $d['selected'] ? 'cal-sel' : '' }} {{ $d['today'] ? 'cal-today' : '' }} {{ $d['open'] ? 'cal-hasopen' : '' }}"
                 data-date="{{ $d['date'] }}">
+            @if($d['needs_staff'] ?? false)<span class="cal-dot" title="Shift zonder medewerker of nog open voor personeel"></span>@endif
             <span class="cal-num">{{ $d['day'] }}</span>
             <span class="cal-badges">
                 @if($d['shifts'])<span class="cal-b cal-shift">🚐{{ $d['shifts'] }}</span>@endif

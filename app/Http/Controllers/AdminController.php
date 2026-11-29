@@ -30,11 +30,16 @@ class AdminController extends Controller
         // Headquarters ziet alle gebruikers gegroepeerd per account
         if ($this->isHeadquarters()) {
             $users = User::with('account')->orderBy('account_id')->orderBy('first_name')->get();
+            $staff = \App\Models\Staff::withoutGlobalScopes()->with('account')
+                ->orderBy('account_id')->orderBy('name')->get();
         } else {
             $users = User::where('account_id', auth()->user()->account_id)->orderBy('first_name')->get();
+            $staff = \App\Models\Staff::withoutGlobalScopes()
+                ->where('account_id', auth()->user()->account_id)
+                ->orderBy('name')->get();
         }
 
-        return view('admin.users', compact('users'));
+        return view('admin.users', compact('users', 'staff'));
     }
 
     public function editUser(User $user): View

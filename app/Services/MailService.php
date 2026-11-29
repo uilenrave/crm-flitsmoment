@@ -175,9 +175,29 @@ class MailService
             '{{retour_window}}'       => $this->formatWindow($booking->customer_return_at), // To Go: klant brengt terug
             '{{bezorg_window}}'       => $this->formatWindow($booking->delivery_at),        // Full Service: wij bezorgen
             '{{ophaal_fs_window}}'    => $this->formatWindow($booking->pickup_at),          // Full Service: wij halen op
+            // Uiterlijke aanleverdatum fotostrip: 3 dagen vóór de bezorgdatum, altijd 12:00.
+            '{{aanlever_deadline}}'   => $this->stripDeliveryDeadline($booking),
         ];
 
         return str_replace(array_keys($vars), array_values($vars), $text);
+    }
+
+    /**
+     * Uiterlijke aanleverdatum voor de fotostrip: 3 dagen vóór de "bezorgdatum" van de boeking,
+     * altijd om 12:00. Bezorgdatum = klant-ophaalmoment (To Go) of onze bezorging (Full Service),
+     * met de eventdatum als terugval. Bijv. "woensdag 12 september 12:00".
+     */
+    private function stripDeliveryDeadline(Booking $booking): string
+    {
+        $ref = $booking->booking_type === 'to_go'
+            ? ($booking->customer_pickup_at ?? $booking->event_date)
+            : ($booking->delivery_at ?? $booking->event_date);
+
+        if (! $ref) return '';
+
+        $deadline = \Carbon\Carbon::parse($ref)->subDays(3)->setTime(12, 0);
+
+        return $deadline->translatedFormat('l j F') . ' 12:00';
     }
 
     /** Formatteer een moment als aankomst-venster van 30 minuten, bijv. "maandag 17 juli, 10:00–10:30 uur". */

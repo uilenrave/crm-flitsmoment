@@ -13,7 +13,7 @@ class Account extends Model
         'mollie_key', 'mollie_enabled', 'eboekhouden_enabled', 'eboekhouden_api_key',
         'origin_address', 'travel_free_km', 'travel_cost_per_km',
         'booking_sequence', 'booking_sequence_year',
-        'production_token', 'shift_durations', 'todo_settings',
+        'production_token', 'shift_durations', 'todo_settings', 'booth_defaults',
     ];
 
     protected $casts = [
@@ -23,6 +23,7 @@ class Account extends Model
         'travel_cost_per_km'   => 'decimal:2',
         'shift_durations'      => 'array',
         'todo_settings'        => 'array',
+        'booth_defaults'       => 'array',
     ];
 
     /**

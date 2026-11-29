@@ -15,6 +15,18 @@ class Task extends Model
     public const TYPE_KOPEN = 'kopen';
     public const TYPE_LEREN = 'leren';
 
+    /** Formaten volgens de 1-3-5-methode */
+    public const SIZE_KLEIN  = 'klein';
+    public const SIZE_MIDDEL = 'middel';
+    public const SIZE_GROOT  = 'groot';
+
+    /** Hoeveel er per dag van elk formaat in het dagplan passen */
+    public const DAGPLAN = [
+        self::SIZE_GROOT  => 1,
+        self::SIZE_MIDDEL => 3,
+        self::SIZE_KLEIN  => 5,
+    ];
+
     /** Herkomst */
     public const SOURCE_HANDMATIG = 'handmatig';
     public const SOURCE_CRM       = 'crm';
@@ -22,7 +34,8 @@ class Task extends Model
 
     protected $fillable = [
         'account_id', 'owner_id', 'task_list_id', 'parent_task_id',
-        'title', 'notes', 'due_date', 'snoozed_until', 'completed_at', 'flagged', 'sort_order',
+        'title', 'notes', 'due_date', 'snoozed_until', 'planned_for', 'completed_at', 'flagged', 'sort_order',
+        'size',
         'type', 'source', 'source_type', 'source_id', 'signal_key',
         'price_cents', 'vendor', 'url', 'kind',
     ];
@@ -30,6 +43,7 @@ class Task extends Model
     protected $casts = [
         'due_date'      => 'date',
         'snoozed_until' => 'date',
+        'planned_for'   => 'date',
         'completed_at'  => 'datetime',
         'flagged'       => 'boolean',
         'price_cents'   => 'integer',
@@ -76,6 +90,21 @@ class Task extends Model
         return $q->where(function (Builder $q) {
             $q->whereNull('snoozed_until')->orWhere('snoozed_until', '<=', now()->toDateString());
         });
+    }
+
+    /** Staat vandaag in het dagplan (de balk bovenin) */
+    public function scopeIngepland(Builder $q): Builder
+    {
+        return $q->whereDate('planned_for', now()->toDateString());
+    }
+
+    /**
+     * Items die in het dagplan mogen: alles wat jij zelf kiest.
+     * Taken die het CRM aanmaakt tellen niet mee in de 1-3-5.
+     */
+    public function scopePlanbaar(Builder $q): Builder
+    {
+        return $q->where('source', '!=', self::SOURCE_CRM);
     }
 
     /** Alles wat vandaag aandacht vraagt: te laat, vandaag, of gevlagd */
@@ -140,6 +169,20 @@ class Task extends Model
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    public function isIngepland(): bool
+    {
+        return $this->planned_for !== null && $this->planned_for->isToday();
+    }
+
+    public static function sizeLabel(?string $size): string
+    {
+        return match ($size) {
+            self::SIZE_GROOT  => 'Groot',
+            self::SIZE_MIDDEL => 'Middel',
+            default           => 'Klein',
+        };
+    }
 
     public function isFromCrm(): bool
     {

@@ -406,7 +406,7 @@
                 <div>
                     <label class="pc-label" for="location_contact_type">Wie is de contactpersoon?</label>
                     <select id="location_contact_type" name="location_contact_type" class="pc-select"
-                            data-phone="{{ $booking->customer_phone }}" data-email="{{ $booking->customer_email }}"
+                            data-phone="{{ $booking->customer_phone }}" data-name="{{ $booking->customer_name }}"
                             onchange="pcContactTypeChanged(this)">
                         <option value="">— maak een keuze —</option>
                         @foreach($contactLabels as $val => $lbl)
@@ -415,19 +415,19 @@
                     </select>
                 </div>
                 <div>
+                    <label class="pc-label" for="location_contact_name">Naam contactpersoon <span style="color:#dc2626;">*</span></label>
+                    <input id="location_contact_name" name="location_contact_name" class="pc-input" type="text" required
+                           value="{{ old('location_contact_name', $booking->location_contact_name) }}" placeholder="bijv. Sanne de Vries">
+                </div>
+                <div>
                     <label class="pc-label" for="location_contact_phone">Telefoonnummer <span style="color:#dc2626;">*</span></label>
                     <input id="location_contact_phone" name="location_contact_phone" class="pc-input" type="tel" required
                            value="{{ old('location_contact_phone', $booking->location_contact_phone) }}" placeholder="bijv. 06 12345678">
                 </div>
-                <div>
-                    <label class="pc-label" for="location_contact_email">E-mailadres <span style="color:#94a3b8;font-weight:400;">— optioneel</span></label>
-                    <input id="location_contact_email" name="location_contact_email" class="pc-input" type="email"
-                           value="{{ old('location_contact_email', $booking->location_contact_email) }}" placeholder="naam@voorbeeld.nl">
-                </div>
                 <div><button type="submit" class="pc-btn">Opslaan</button></div>
             </form>
             @if($booking->location_contact_type)
-                <p style="margin:1rem 0 0;font-size:.82rem;color:#16a34a;">✅ Opgeslagen: <strong>{{ $contactLabels[$booking->location_contact_type] ?? $booking->location_contact_type }}</strong> · {{ $booking->location_contact_phone }}@if($booking->location_contact_email) · {{ $booking->location_contact_email }}@endif</p>
+                <p style="margin:1rem 0 0;font-size:.82rem;color:#16a34a;">✅ Opgeslagen: <strong>{{ $contactLabels[$booking->location_contact_type] ?? $booking->location_contact_type }}</strong>@if($booking->location_contact_name) · {{ $booking->location_contact_name }}@endif · {{ $booking->location_contact_phone }}</p>
             @endif
         </div>
     </div>
@@ -489,9 +489,9 @@
         function pcContactTypeChanged(sel) {
             if (sel.value === 'wij_zelf') {
                 var p = document.getElementById('location_contact_phone');
-                var e = document.getElementById('location_contact_email');
+                var n = document.getElementById('location_contact_name');
                 if (p && sel.dataset.phone) p.value = sel.dataset.phone;
-                if (e && sel.dataset.email) e.value = sel.dataset.email;
+                if (n && sel.dataset.name) n.value = sel.dataset.name;
             }
         }
         function pcToggleChange() {
@@ -925,14 +925,28 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @php $kortingTotaal = $booking->items->sum('discount'); @endphp
                         @foreach($booking->items as $item)
                         <tr>
-                            <td>{{ $item->name_snapshot }}</td>
+                            <td>
+                                {{ $item->name_snapshot }}
+                                @if($item->is_free)
+                                    <span style="display:inline-block;margin-left:.35rem;font-size:.7rem;font-weight:700;color:#15803d;background:#dcfce7;padding:.05rem .4rem;border-radius:999px;">🎁 Gratis</span>
+                                @elseif($item->discount > 0)
+                                    <span style="display:inline-block;margin-left:.35rem;font-size:.7rem;font-weight:700;color:#15803d;background:#dcfce7;padding:.05rem .4rem;border-radius:999px;">Korting − € {{ number_format($item->discount, 2, ',', '.') }}</span>
+                                @endif
+                            </td>
                             <td style="text-align:center;">{{ $item->quantity }}×</td>
                             <td style="text-align:right;">€ {{ number_format($item->price_snapshot, 2, ',', '.') }}</td>
                             <td style="text-align:right;">€ {{ number_format($item->linetotal, 2, ',', '.') }}</td>
                         </tr>
                         @endforeach
+                        @if($kortingTotaal > 0)
+                        <tr>
+                            <td colspan="3" style="text-align:right;font-weight:700;color:#15803d;">🎉 Jouw korting</td>
+                            <td style="text-align:right;font-weight:700;color:#15803d;">− € {{ number_format($kortingTotaal, 2, ',', '.') }}</td>
+                        </tr>
+                        @endif
                         @if($booking->payment_method !== 'bij_levering')
                         @php $exBtw = $booking->total_price / 1.21; $btw = $booking->total_price - $exBtw; @endphp
                         <tr>

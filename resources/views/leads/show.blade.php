@@ -248,6 +248,8 @@
                 <div style="padding:.75rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:.375rem;margin-bottom:.75rem;font-size:.8rem;color:#64748b;text-align:center;">
                     @if($lead->archive_reason === 'won')
                         <span style="color:#16a34a;font-weight:600;">✓ Gewonnen</span> — Omgezet naar boeking
+                    @elseif($lead->archive_reason === 'no_availability')
+                        <span style="color:#ea580c;font-weight:600;">🚫 Geen beschikbaarheid</span> — Gearchiveerd op {{ $lead->archived_at->format('d-m-Y') }}
                     @else
                         <span style="color:#dc2626;font-weight:600;">✕ Afgewezen</span> — Gearchiveerd op {{ $lead->archived_at->format('d-m-Y') }}
                     @endif

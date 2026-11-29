@@ -9,6 +9,8 @@
         <button type="submit" class="btn btn-secondary">✉️ Bevestiging opnieuw sturen</button>
     </form>
     @endif
+    <a href="{{ route('bookings.duplicate', $booking) }}" class="btn btn-secondary"
+       title="Open een nieuw aanmaakscherm met deze gegevens voor-ingevuld">⧉ Dupliceren</a>
     <a href="{{ route('bookings.edit', $booking) }}" class="btn btn-primary">Bewerken</a>
 @endsection
 
@@ -301,6 +303,169 @@
                 @endif
             </div>
         </div>
+
+        {{-- Eigen booth-software: cijfers, galerij en instellingen (alleen de hoofdvestiging gebruikt deze) --}}
+        @if($booking->account?->type === 'headquarters')
+        @php
+            // rescue(): een probleem in het booth-blok mag de boekingspagina nooit breken.
+            $boothStats    = rescue(fn () => \App\Http\Controllers\BoothSettingsController::stats($booking), null, false);
+            $boothSettings = \App\Services\BoothSettings::effective($booking);
+        @endphp
+        @if($boothStats && $boothStats['sessions'] > 0)
+        <div class="card neu-card" style="margin-bottom:1.5rem;">
+            <div class="card-header"><span class="card-title">Opnames van de booth</span></div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:.75rem;margin-bottom:.9rem;">
+                @foreach([['Opnames', $boothStats['sessions']], ["Foto's", $boothStats['photos']], ['Boomerangs', $boothStats['boomerangs']], ['Vellen geprint', $boothStats['sheets']], ['Gemaild', $boothStats['mails']], ['QR geopend', $boothStats['qr_views']], ['Enquêtes', $boothStats['surveys']]] as [$label, $value])
+                    <div style="background:#f8fafc;border-radius:8px;padding:.6rem .75rem;">
+                        <div style="font-size:1.35rem;font-weight:700;">{{ $value }}</div>
+                        <div style="font-size:.72rem;color:#64748b;">{{ $label }}</div>
+                    </div>
+                @endforeach
+            </div>
+            @if($boothStats['busiest'])
+                <p style="font-size:.8rem;color:#64748b;margin-bottom:.75rem;">Drukste uur: {{ $boothStats['busiest'] }}</p>
+            @endif
+            <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;">
+                @if($booking->gallery_token)
+                    <a href="{{ route('gallery.show', $booking->gallery_token) }}" target="_blank" class="btn btn-sm btn-secondary">Galerij bekijken</a>
+                    <a href="{{ route('gallery.live', $booking->gallery_token) }}" target="_blank" class="btn btn-sm btn-secondary">Live diashow</a>
+                @endif
+                @if($boothStats['leads'] > 0 || $boothStats['surveys'] > 0)
+                    <a href="{{ route('bookings.booth-leads', $booking) }}" class="btn btn-sm btn-secondary">Gegevens downloaden (CSV)</a>
+                @endif
+                @if($booking->gallery_url)
+                    <span style="font-size:.8rem;color:#64748b;">De galerij is vrijgegeven aan de klant.</span>
+                @else
+                    <form method="POST" action="{{ route('bookings.release-booth-gallery', $booking) }}">
+                        @csrf
+                        <button type="button" class="btn btn-sm btn-primary"
+                                onclick="crmConfirm('Galerij vrijgeven? De boeking wordt afgerond{{ $booking->customer_email ? ' en ' . e($booking->customer_email) . ' krijgt de galerij-mail' : '' }}.', () => this.closest('form').submit()); return false;">
+                            Galerij vrijgeven aan klant
+                        </button>
+                    </form>
+                @endif
+            </div>
+        </div>
+        @endif
+
+        @php
+            $clByPhase    = $booking->checklists->keyBy('phase');
+            $clPhotos     = $booking->checklistPhotos;
+            $clStepCounts = \App\Models\ChecklistStep::withoutGlobalScopes()
+                ->where('account_id', $booking->account_id)->where('is_active', true)
+                ->get()->groupBy('phase')->map->count();
+            $hasChecklistActivity = $booking->checklists->isNotEmpty() || $clPhotos->isNotEmpty();
+        @endphp
+        <div class="card neu-card" style="margin-bottom:1.5rem;">
+            <div class="card-header"><span class="card-title">📋 Bezorger-checklist</span></div>
+            <div style="padding:1rem;">
+                @foreach(\App\Models\ChecklistStep::PHASES as $phase => $meta)
+                    @php
+                        $cl       = $clByPhase->get($phase);
+                        $done     = count($cl->checked_steps ?? []);
+                        $total    = (int) ($clStepCounts[$phase] ?? 0);
+                        $complete = $cl && $cl->completed_at;
+                    @endphp
+                    <div style="display:flex;align-items:center;gap:.6rem;padding:.5rem 0;border-top:1px solid #f1f5f9;">
+                        <span style="font-size:1.1rem;">{{ $meta['icon'] }}</span>
+                        <span style="flex:1;font-weight:600;font-size:.9rem;">{{ $meta['label'] }}</span>
+                        @if($complete)
+                            <span class="badge" style="background:#dcfce7;color:#15803d;">✓ klaar</span>
+                        @elseif($done > 0)
+                            <span class="badge" style="background:#fef9c3;color:#854d0e;">{{ $done }}/{{ $total }}</span>
+                        @else
+                            <span class="badge" style="background:#f1f5f9;color:#94a3b8;">—</span>
+                        @endif
+                    </div>
+                    @if($cl && $cl->note)
+                        <div style="font-size:.82rem;color:#475569;padding:.1rem 0 .5rem 1.7rem;white-space:pre-wrap;">💬 {{ $cl->note }}</div>
+                    @endif
+                @endforeach
+
+                @if($clPhotos->isNotEmpty())
+                    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:.5rem;margin-top:.9rem;">
+                        @foreach($clPhotos->sortByDesc('created_at') as $p)
+                            <a href="{{ $p->url }}" target="_blank" rel="noopener" style="position:relative;display:block;aspect-ratio:1;border-radius:.5rem;overflow:hidden;border:1px solid #e2e8f0;">
+                                <img src="{{ $p->url }}" alt="checklist-foto" style="width:100%;height:100%;object-fit:cover;">
+                                @if($p->insta_worthy)
+                                    <span title="Insta-waardig" style="position:absolute;top:.2rem;left:.2rem;font-size:.75rem;background:linear-gradient(45deg,#f09433,#dc2743,#bc1888);color:#fff;border-radius:999px;padding:.05rem .3rem;">✨</span>
+                                @endif
+                            </a>
+                        @endforeach
+                    </div>
+                @elseif(! $hasChecklistActivity)
+                    <div style="font-size:.82rem;color:#94a3b8;font-style:italic;padding-top:.5rem;">Nog niets afgevinkt door de bezorger.</div>
+                @endif
+            </div>
+        </div>
+
+        {{-- Social media: toestemming, IG-handle, status + posts --}}
+        <div class="card neu-card" style="margin-bottom:1.5rem;">
+            <div class="card-header"><span class="card-title">✨ Social media</span></div>
+            <div style="padding:1rem;">
+                <form method="POST" action="{{ route('bookings.social', $booking) }}" style="display:flex;flex-direction:column;gap:.7rem;">
+                    @csrf
+                    <label style="display:flex;align-items:center;gap:.5rem;font-size:.9rem;font-weight:600;">
+                        <input type="checkbox" name="social_allowed" value="1" @checked($booking->social_allowed)>
+                        Social media toegestaan voor deze boeking
+                    </label>
+                    <div>
+                        <div style="font-size:.78rem;color:#64748b;margin-bottom:.2rem;">Instagram van de klant (optioneel)</div>
+                        <input type="text" name="client_instagram" value="{{ $booking->client_instagram }}" placeholder="@klant"
+                               style="width:100%;padding:.5rem .6rem;border:1px solid #e2e8f0;border-radius:.5rem;">
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-secondary" style="align-self:flex-start;">Opslaan</button>
+                </form>
+
+                <div style="margin-top:.9rem;padding-top:.75rem;border-top:1px solid #f1f5f9;font-size:.85rem;">
+                    @if($booking->social_ready_at)
+                        <span style="color:#15803d;font-weight:600;">📸 Klaar voor social</span> — {{ $booking->social_ready_at->isoFormat('D MMM, HH:mm') }}
+                        <form method="POST" action="{{ route('social.reset', $booking) }}" onsubmit="return confirm('Social-status resetten?')" style="display:inline;margin-left:.5rem;">
+                            @csrf <button class="btn btn-sm" style="background:#f1f5f9;color:#475569;">Reset</button>
+                        </form>
+                    @else
+                        <span style="color:#94a3b8;">Nog niet door de bezorger klaargezet voor social.</span>
+                    @endif
+                </div>
+
+                @if($booking->socialPosts->isNotEmpty())
+                    <div style="margin-top:.75rem;padding-top:.75rem;border-top:1px solid #f1f5f9;">
+                        @foreach($booking->socialPosts->sortByDesc('created_at') as $sp)
+                            <div style="display:flex;align-items:center;gap:.5rem;font-size:.85rem;padding:.25rem 0;">
+                                <span>{{ $sp->statusLabel() }}</span>
+                                @if($sp->status === 'concept')
+                                    <a href="{{ route('social.approval', $sp->approval_token) }}" target="_blank" rel="noopener" style="color:#7c3aed;">akkoordpagina ↗</a>
+                                @endif
+                                @if($sp->instagram_url)<a href="{{ $sp->instagram_url }}" target="_blank" rel="noopener" style="color:#7c3aed;">IG ↗</a>@endif
+                                @if($sp->facebook_url)<a href="{{ $sp->facebook_url }}" target="_blank" rel="noopener" style="color:#7c3aed;">FB ↗</a>@endif
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+        </div>
+
+        <div class="card neu-card" style="margin-bottom:1.5rem;">
+            <details @if($booking->booth_settings || $booking->booth_logo_path) open @endif>
+                <summary class="card-title" style="cursor:pointer;">Booth-instellingen{{ $booking->booth_settings ? ' (aangepast voor deze boeking)' : ' (standaard)' }}</summary>
+                <form method="POST" action="{{ route('bookings.booth-settings', $booking) }}" enctype="multipart/form-data" style="margin-top:1rem;">
+                    @csrf
+                    @include('booths._settings_fields', ['s' => $boothSettings])
+                    <div style="margin-top:1rem;">
+                        <label>Logo op het startscherm</label>
+                        @if($booking->booth_logo_path)
+                            <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:.4rem;">
+                                <img src="{{ Storage::disk('public')->url($booking->booth_logo_path) }}" alt="" style="height:44px;background:#e2e8f0;border-radius:6px;padding:4px;">
+                                <label style="font-weight:400;display:flex;gap:.4rem;align-items:center;"><input type="checkbox" name="remove_logo" value="1"> Verwijderen</label>
+                            </div>
+                        @endif
+                        <input type="file" name="logo" accept="image/png,image/jpeg,image/webp">
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="margin-top:1rem;">Instellingen opslaan</button>
+                </form>
+            </details>
+        </div>
+        @endif
 
         {{-- Fotostrip ontwerp --}}
         @if($booking->strip_design_url || $booking->gallery_url || $booking->strip_notes || $booking->strip_feedback)
@@ -758,6 +923,33 @@
             </div>
         </div>
 
+        {{-- MoneyMonk factuur — handmatig koppelen (MoneyMonk heeft nog geen API) --}}
+        <div class="card neu-card" style="margin-bottom:1.25rem;">
+            <div class="card-header"><span class="card-title" style="font-size:0.875rem;">🧾 MoneyMonk</span></div>
+            <div style="padding:1.25rem;">
+                @if($booking->moneymonk_invoice_number)
+                <div style="padding:0.75rem;background:{{ $colors['blue-50'] ?? '#EFF6FF' }};border:1px solid {{ $colors['blue-600'] ?? '#2563EB' }};border-radius:0.5rem;margin-bottom:0.75rem;">
+                    <div style="font-size:0.75rem;color:{{ $colors['blue-600'] ?? '#2563EB' }};font-weight:600;margin-bottom:0.4rem;">🔗 Gekoppeld factuurnummer</div>
+                    <span style="display:inline-block;background:{{ $colors['blue-600'] ?? '#2563EB' }};color:white;padding:0.25rem 0.5rem;border-radius:0.25rem;font-weight:600;">{{ $booking->moneymonk_invoice_number }}</span>
+                </div>
+                @else
+                <p class="text-xs text-muted" style="margin-bottom:0.75rem;">Nog geen MoneyMonk-factuurnummer gekoppeld. Maak de factuur in MoneyMonk en plak het nummer hier.</p>
+                @endif
+                <form method="POST" action="{{ route('bookings.moneymonk-invoice', $booking) }}">
+                    @csrf
+                    <div style="display:flex;gap:0.5rem;align-items:stretch;">
+                        <input type="text" name="moneymonk_invoice_number" value="{{ $booking->moneymonk_invoice_number }}"
+                            placeholder="MoneyMonk factuurnummer" maxlength="50"
+                            style="flex:1;padding:0.4rem 0.6rem;border:1px solid {{ $colors['gray-300'] }};border-radius:0.375rem;font-size:0.8rem;">
+                        <button type="submit" class="btn btn-secondary" style="font-size:0.8rem;white-space:nowrap;">
+                            {{ $booking->moneymonk_invoice_number ? 'Opslaan' : 'Koppelen' }}
+                        </button>
+                    </div>
+                </form>
+                <p class="text-xs text-muted" style="margin-top:0.6rem;color:#94a3b8;">Betaalstatus houd je handmatig bij onder "Betaling". Leeg opslaan koppelt het nummer weer los.</p>
+            </div>
+        </div>
+
         @if($booking->account->eboekhouden_enabled)
         {{-- e-boekhouden Integratie --}}
         <div class="card neu-card" style="margin-bottom:1.25rem;">
@@ -801,30 +993,6 @@
                             🧾 Mail: factuur staat klaar in portaal
                         </button>
                     </form>
-                    {{-- Factuurnummer aanpassen (alleen bij handmatig ingevoerd) --}}
-                    @if($isManual)
-                    <div id="edit-invoice-form" style="display:none;margin-bottom:0.75rem;">
-                        <form method="POST" action="{{ route('bookings.manual-invoice', $booking) }}"
-                            data-confirm="Weet je zeker dat je het factuurnummer wilt wijzigen? De betaalstatus wordt teruggezet naar niet betaald.">
-                            @csrf
-                            <div style="display:flex;gap:0.5rem;align-items:stretch;">
-                                <input type="text" name="eboekhouden_invoice_number"
-                                    value="{{ $booking->eboekhouden_invoice_number }}"
-                                    placeholder="Factuurnummer"
-                                    style="flex:1;padding:0.4rem 0.6rem;border:1px solid {{ $colors['gray-300'] }};border-radius:0.375rem;font-size:0.8rem;"
-                                    required>
-                                <button type="submit" class="btn btn-secondary" style="font-size:0.8rem;white-space:nowrap;">
-                                    Opslaan
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                    <button type="button" onclick="document.getElementById('edit-invoice-form').style.display = document.getElementById('edit-invoice-form').style.display === 'none' ? 'block' : 'none';"
-                        class="btn btn-secondary" style="width:100%;justify-content:center;font-size:0.8rem;margin-bottom:0.5rem;">
-                        ✏️ Factuurnummer aanpassen
-                    </button>
-                    @endif
-
                     {{-- Betaalstatus controleren --}}
                     <form method="POST" action="{{ route('bookings.sync-invoice', $booking) }}" style="margin-bottom:0.5rem;">
                         @csrf
@@ -834,28 +1002,7 @@
                     </form>
                 @else
                     @if(!$booking->eboekhouden_skip_invoice)
-                    <p class="text-xs text-muted" style="margin-bottom:0.75rem;">Nog geen factuur aangemaakt in e-boekhouden.</p>
-
-                    {{-- Handmatig factuurnummer invullen --}}
-                    <form method="POST" action="{{ route('bookings.manual-invoice', $booking) }}" style="margin-bottom:0.75rem;">
-                        @csrf
-                        <div style="display:flex;gap:0.5rem;align-items:stretch;">
-                            <input type="text" name="eboekhouden_invoice_number"
-                                placeholder="Factuurnummer (bijv. FM-F00228)"
-                                style="flex:1;padding:0.4rem 0.6rem;border:1px solid {{ $colors['gray-300'] }};border-radius:0.375rem;font-size:0.8rem;"
-                                required>
-                            <button type="submit" class="btn btn-secondary" style="font-size:0.8rem;white-space:nowrap;">
-                                Koppelen
-                            </button>
-                        </div>
-                    </form>
-
-                    <form method="POST" action="{{ route('bookings.create-invoice', $booking) }}" style="margin-bottom:0.75rem;">
-                        @csrf
-                        <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;font-size:0.875rem;">
-                            📄 Maak factuur aan
-                        </button>
-                    </form>
+                    <p class="text-xs text-muted" style="margin-bottom:0.75rem;color:#6b7280;">Geen e-boekhouden-factuur. Nieuwe facturen koppel je via MoneyMonk (hierboven).</p>
                     @else
                     <p class="text-xs text-muted" style="margin-bottom:0.75rem;color:#6b7280;">Gemarkeerd als "geen factuur nodig".</p>
                     @endif

@@ -19,6 +19,13 @@
     .prod-upload-btn { font-size: .78rem; font-weight: 700; color: #fff; background: #7c3aed; border: none; border-radius: .4rem; padding: .4rem .7rem; cursor: pointer; }
     .prod-download-link { font-size: .78rem; color: #7c3aed; font-weight: 600; }
     .prod-delete-btn { font-size: .78rem; color: #b91c1c; background: none; border: none; cursor: pointer; }
+    /* Extra ontwerpen — bewust rustig/klein, want zelden gebruikt */
+    .prod-extra-wrap { margin-top: .5rem; padding-top: .5rem; border-top: 1px dashed #ede9fe; }
+    .prod-extra-row { display: flex; align-items: center; gap: .5rem; margin-bottom: .3rem; }
+    .prod-extra-tag { font-size: .7rem; font-weight: 700; color: #7c3aed; background: #f5f3ff; border-radius: 999px; padding: .1rem .45rem; }
+    .prod-extra-details > summary { font-size: .74rem; color: #94a3b8; cursor: pointer; list-style: none; user-select: none; }
+    .prod-extra-details > summary:hover { color: #7c3aed; }
+    .prod-extra-details[open] > summary { color: #7c3aed; margin-bottom: .2rem; }
 </style>
 
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:.5rem;">
@@ -72,6 +79,30 @@
                             <button type="submit" class="prod-upload-btn">{{ $booking->production_file_path ? 'Vervangen' : 'Uploaden' }}</button>
                         </form>
                     </div>
+
+                    @php $extras = $booking->extra_production_files ?? []; @endphp
+                    @if(!empty($extras) || $booking->production_file_path)
+                    <div class="prod-extra-wrap">
+                        @foreach($extras as $i => $ex)
+                            <div class="prod-extra-row">
+                                <span class="prod-extra-tag">Ontwerp {{ $loop->iteration + ($booking->production_file_path ? 1 : 0) }}</span>
+                                <a href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($ex['path']) }}" target="_blank" class="prod-download-link">⬇ Bekijk</a>
+                                <form method="POST" action="{{ route('production.extra.destroy', [$booking, $i]) }}" onsubmit="return confirm('Extra ontwerp verwijderen?');" style="display:inline;">
+                                    @csrf @method('DELETE')
+                                    <button type="submit" class="prod-delete-btn">✕</button>
+                                </form>
+                            </div>
+                        @endforeach
+                        <details class="prod-extra-details">
+                            <summary>+ extra ontwerp</summary>
+                            <form method="POST" action="{{ route('production.extra.upload', $booking) }}" enctype="multipart/form-data" class="prod-upload-form" style="margin-top:.3rem;">
+                                @csrf
+                                <input type="file" name="production_file" accept="image/png" required>
+                                <button type="submit" class="prod-upload-btn">Toevoegen</button>
+                            </form>
+                        </details>
+                    </div>
+                    @endif
                 </td>
             </tr>
             @empty

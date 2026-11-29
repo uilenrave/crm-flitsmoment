@@ -23,6 +23,8 @@
 
         .download-btn { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; font-weight: 700; color: #fff; background: #7c3aed; border-radius: .5rem; padding: .5rem .9rem; text-decoration: none; white-space: nowrap; }
         .download-btn:hover { background: #6d28d9; }
+        .download-col { display: flex; flex-direction: column; gap: .35rem; align-items: flex-end; }
+        .download-btn-sm { font-size: .76rem; padding: .4rem .7rem; }
         .pending-badge { font-size: .72rem; color: #94a3b8; font-style: italic; white-space: nowrap; }
 
         .month-header { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #64748b; margin: 1.25rem 0 .6rem; }
@@ -66,10 +68,17 @@
                     <div class="card-date">{{ $booking->event_date?->format('d-m-Y') }}</div>
                     <div class="card-number">{{ $booking->booking_number }}</div>
                 </div>
-                @if($booking->production_file_path)
-                    <a href="{{ route('production.download', [$token, $booking]) }}" class="download-btn">⬇ Download PNG</a>
-                @else
+                @php $designs = $booking->productionDesigns(); @endphp
+                @if(count($designs) === 0)
                     <span class="pending-badge">Nog niet klaar</span>
+                @elseif(count($designs) === 1)
+                    <a href="{{ $designs[0]['primary'] ? route('production.download', [$token, $booking]) : route('production.download.extra', [$token, $booking, $designs[0]['index']]) }}" class="download-btn">⬇ Download PNG</a>
+                @else
+                    <div class="download-col">
+                        @foreach($designs as $d)
+                            <a href="{{ $d['primary'] ? route('production.download', [$token, $booking]) : route('production.download.extra', [$token, $booking, $d['index']]) }}" class="download-btn download-btn-sm">⬇ Ontwerp {{ $loop->iteration }}</a>
+                        @endforeach
+                    </div>
                 @endif
             </div>
         @endforeach

@@ -31,11 +31,15 @@ Schedule::call(function () {
             }
         });
 
-    // ── 2. 7 dagen voor event: nog geen fotostrip ontwerp → admin ──
+    // ── 2. 7 dagen voor event: fotostrip nog niet "Klaar voor productie" → admin ──
+    // Basis is de fotostrip-status: alleen mailen als die 7 dagen vooraf nog niet op 'ready' staat
+    // (incl. boekingen zonder status). Staat hij al op 'ready', dan is een herinnering onnodig.
     Booking::withoutGlobalScope(AccountScope::class)
         ->with('account')
         ->whereDate('event_date', now()->addDays(7))
-        ->whereNull('strip_design_url')
+        ->where(function ($q) {
+            $q->whereNull('strip_status')->orWhere('strip_status', '!=', 'ready');
+        })
         ->whereNotIn('status', ['cancelled', 'no_show'])
         ->each(function (Booking $booking) use ($mail) {
             if ($booking->account->email) {
@@ -54,16 +58,9 @@ Schedule::call(function () {
             }
         });
 
-    // ── 4. 14 dagen voor event: nog geen fotostrip-methode gekozen → klant ──
-    Booking::withoutGlobalScope(AccountScope::class)
-        ->with('account')
-        ->where('status', 'confirmed')
-        ->whereDate('event_date', now()->addDays(14))
-        ->whereNull('strip_design_method')
-        ->whereNotNull('customer_email')
-        ->each(function (Booking $booking) use ($mail) {
-            $mail->send('customer_strip_choice_reminder', $booking, $booking->customer_email);
-        });
+    // ── (Automatische klant-herinnering "Fotostrip keuze herinnering" is bewust verwijderd —
+    //     deze mail wordt niet meer automatisch verstuurd. De template blijft bestaan voor de
+    //     handmatige knop op de boeking.) ──
 
     // ── 5. ~48u voor ophalen (To Go): herinnering met ophaal- + retourtijd → klant ──
     Booking::withoutGlobalScope(AccountScope::class)
@@ -128,6 +125,17 @@ Schedule::command('taken:sync')
     ->withoutOverlapping();
 
 /**
+ * Middernacht: het dagplan van de afgelopen dag sluiten.
+ *
+ * Afgevinkte taken verdwijnen uit de balk bovenin (en staan bij Klaar),
+ * onafgemaakte taken gaan terug naar hun eigen lijst.
+ */
+Schedule::command('dagplan:afsluiten')
+    ->dailyAt('00:00')
+    ->name('dagplan-afsluiten')
+    ->withoutOverlapping();
+
+/**
  * Dagelijks 07:30 (NL-tijd): samenvatting van alle booths per account → account-mailadres.
  * Handmatig testen: php artisan booth:daily-digest
  */
@@ -136,3 +144,24 @@ Schedule::command('booth:daily-digest')
     ->timezone('Europe/Amsterdam')
     ->name('booth-dagoverzicht')
     ->withoutOverlapping();
+
+/**
+ * Dagelijks: mailadressen die gasten op de booth invulden wissen na de bewaartermijn
+ * (config booth.email_retention_days). De foto's zelf blijven staan.
+ */
+Schedule::call(function () {
+    \App\Models\BoothSession::whereNotNull('emails')
+        ->where('created_at', '<', now()->subDays((int) config('booth.email_retention_days', 30)))
+        ->update(['emails' => null]);
+})->dailyAt('03:15')->name('booth-mailadressen-wissen')->withoutOverlapping();
+
+/** Dagelijks: galerijen opruimen na de bewaartermijn. Doet niets zolang er geen termijn is ingesteld. */
+Schedule::command('booth:gallery-cleanup')->dailyAt('03:30')->name('booth-galerij-opruimen')->withoutOverlapping();
+
+/** Elke minuut: aangevraagde AI-portretten maken. Doet niets als er geen aanvragen zijn. */
+Schedule::command('booth:ai-portraits')->everyMinute()->name('booth-ai-portretten')->withoutOverlapping();
+
+/** Elke minuut: de queue leegwerken (o.a. uitgaande Sociana-webhooks). Shared hosting heeft
+    geen permanente worker; dit verwerkt wachtende jobs met retries en stopt als de queue leeg is. */
+Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')
+    ->everyMinute()->name('queue-drain')->withoutOverlapping();

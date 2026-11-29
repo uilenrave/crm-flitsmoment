@@ -57,6 +57,61 @@ class DesignElementController extends Controller
         return back()->with('success', '✅ Categorie bijgewerkt.');
     }
 
+    /** Bulk: keur meerdere wachtrij-elementen in één keer goed en zet ze in een categorie. */
+    public function bulkApprove(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'ids'          => ['required', 'array', 'min:1'],
+            'ids.*'        => ['integer'],
+            'category_id'  => ['nullable', 'exists:design_element_categories,id'],
+            'new_category' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $categoryId = $this->resolveCategoryId($request);
+        $count = DesignElement::whereIn('id', $data['ids'])
+            ->where('status', 'pending')
+            ->update(['status' => 'approved', 'category_id' => $categoryId, 'approved_at' => now()]);
+
+        return back()->with('success', $categoryId
+            ? "✅ {$count} element(en) goedgekeurd in de gekozen categorie."
+            : "✅ {$count} element(en) goedgekeurd (zonder categorie).");
+    }
+
+    /** Bulk: wijs meerdere wachtrij-elementen in één keer af (rij + bestand weg). */
+    public function bulkReject(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'ids'   => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer'],
+        ]);
+
+        $elements = DesignElement::whereIn('id', $data['ids'])->where('status', 'pending')->get();
+        foreach ($elements as $e) {
+            Storage::disk('public')->delete($e->image_path);
+            $e->delete();
+        }
+
+        return back()->with('success', '🗑 ' . $elements->count() . ' element(en) afgewezen.');
+    }
+
+    /** Bulk: verplaats meerdere geselecteerde elementen in één keer naar/uit een categorie. */
+    public function bulkRecategorize(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'ids'          => ['required', 'array', 'min:1'],
+            'ids.*'        => ['integer'],
+            'category_id'  => ['nullable', 'exists:design_element_categories,id'],
+            'new_category' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $categoryId = $this->resolveCategoryId($request);
+        $count = DesignElement::whereIn('id', $data['ids'])->update(['category_id' => $categoryId]);
+
+        return back()->with('success', $categoryId
+            ? "✅ {$count} element(en) toegevoegd aan de categorie."
+            : "✅ {$count} element(en) uit hun categorie gehaald.");
+    }
+
     /** Verwijder een goedgekeurd element uit de bibliotheek. */
     public function destroy(DesignElement $designElement): RedirectResponse
     {

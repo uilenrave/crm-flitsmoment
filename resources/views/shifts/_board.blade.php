@@ -30,7 +30,9 @@
                 <div class="klus-card" data-booking-id="{{ $b->id }}" data-action="{{ $m['action'] }}">
                     <div class="kc-head">{{ $meta['icon'] }} {{ $meta['label'] }} <span class="kc-req">🕒 {{ $m['required_at']->format('H:i') }}</span></div>
                     <div class="kc-cust">{{ $b->customer_name }}</div>
-                    <div class="kc-meta">📍 {{ $meta['location'] === 'depot' ? 'Depot' : ($b->event_city ?: $b->event_location) }}</div>
+                    <div class="kc-meta">📍 {{ $meta['location'] === 'depot' ? 'Depot' : ($b->event_city ?: $b->event_location) }}
+                        @if($meta['location'] === 'event' && $b->in_ze_zone) @include('partials.ze_badge', ['booking' => $b]) @endif
+                    </div>
                     @if($assigned)<div class="kc-staff">👤 {{ implode(' + ', $assigned) }}</div>@endif
                     @if($times)<div class="kc-times">{{ implode(' · ', $times) }}</div>@endif
                 </div>
@@ -47,7 +49,7 @@
         </div>
         <div class="laden-palette">
             <div class="klus-card laden-template" data-action="laden" data-template="1">
-                <div class="kc-head">📥 Laden <span class="kc-req">15 min · Depot</span></div>
+                <div class="kc-head">📥 Laden/lossen <span class="kc-req">15 min · Depot</span></div>
                 <div class="kc-meta">Sleep naar een shift ↦</div>
             </div>
         </div>

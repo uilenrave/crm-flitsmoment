@@ -27,8 +27,11 @@
             if ($item->notes) $onderdelen[] = e(\Illuminate\Support\Str::limit(strtok($item->notes, "\n"), 70));
         @endphp
 
-        @if ($onderdelen || $bronUrl || $item->url)
+        @if ($onderdelen || $bronUrl || $item->url || $item->type === \App\Models\Task::TYPE_TAAK)
             <div class="onder">
+                @if ($item->type === \App\Models\Task::TYPE_TAAK && ! $item->is_completed)
+                    <span class="formaat {{ $item->size }}">{{ \App\Models\Task::sizeLabel($item->size) }}</span>
+                @endif
                 @if ($bronUrl)
                     <a class="bron" href="{{ $bronUrl }}" target="_blank" rel="noopener"
                        onclick="event.stopPropagation()">{{ $item->sourceLabel() }}</a>
@@ -41,6 +44,13 @@
             </div>
         @endif
     </div>
+
+    @if (! $item->is_completed && $item->source !== \App\Models\Task::SOURCE_CRM)
+        <button class="naarvandaag {{ $item->isIngepland() ? 'ingepland' : '' }}" onclick="naarVandaag(this)"
+                title="{{ $item->isIngepland() ? 'Staat op vandaag — klik om eruit te halen' : 'Zet op vandaag' }}">
+            {{ $item->isIngepland() ? '✓ vandaag' : '+ vandaag' }}
+        </button>
+    @endif
 
     <div class="wanneer {{ $laat ? 'laat' : ($nu ? 'nu' : '') }}">
         @if ($item->is_completed)
@@ -57,6 +67,9 @@
 </div>
 
 <div class="detail" data-id="{{ $item->id }}">
+    <input type="text" class="titelveld" name="title" value="{{ $item->title }}" maxlength="500"
+           aria-label="Titel" onchange="bewaarVeld(this)" onkeydown="if (event.key === 'Enter') this.blur()">
+
     <textarea name="notes" placeholder="Notitie…" onchange="bewaarVeld(this)">{{ $item->notes }}</textarea>
 
     <div class="detail-grid">
@@ -97,6 +110,17 @@
                 <label for="url-{{ $item->id }}">Link</label>
                 <input type="url" id="url-{{ $item->id }}" name="url" value="{{ $item->url }}"
                        placeholder="https://…" onchange="bewaarVeld(this)">
+            </div>
+        @endif
+
+        @if ($item->type === \App\Models\Task::TYPE_TAAK)
+            <div class="veld">
+                <label for="formaat-{{ $item->id }}">Formaat</label>
+                <select id="formaat-{{ $item->id }}" name="size" onchange="bewaarVeld(this)">
+                    <option value="klein"  @selected($item->size === 'klein')>Klein — 5-15 min</option>
+                    <option value="middel" @selected($item->size === 'middel')>Middel — 30-60 min</option>
+                    <option value="groot"  @selected($item->size === 'groot')>Groot — 2-4 uur</option>
+                </select>
             </div>
         @endif
 

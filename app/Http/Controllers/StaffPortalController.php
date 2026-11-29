@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\RideSignup;
+use App\Models\Shift;
+use App\Models\ShiftSignup;
 use App\Models\Staff;
 use App\Models\StaffHours;
 use App\Services\MailService;
@@ -171,8 +173,26 @@ class StaffPortalController extends Controller
             ->get()
             ->mapWithKeys(fn ($s) => [$s->booking_id . '|' . $s->role => $s->response]);
 
+        // ── Beschikbare shifts (opengezet voor personeel) ─────────────────
+        $availableShifts = Shift::withoutGlobalScope('account')
+            ->where('account_id', $staff->account_id)
+            ->where('is_open', true)
+            ->whereDate('shift_date', '>=', $now->toDateString())
+            ->with(['jobs.booking'])
+            ->orderBy('shift_date')->orderBy('start_at')
+            ->get()
+            ->filter(fn ($s) => $s->freeSlots() > 0 && $s->staff_id != $staff->id && $s->staff_id_2 != $staff->id)
+            ->values();
+
+        // Aanmeldingen van deze medewerker: shift_id => 'yes'|'no'
+        $myShiftSignups = ShiftSignup::withoutGlobalScopes()
+            ->where('staff_id', $staff->id)
+            ->whereIn('shift_id', $availableShifts->pluck('id'))
+            ->get()
+            ->pluck('response', 'shift_id');
+
         // ── Shifts van deze medewerker (nieuw: uren per shift) ────────────
-        $staffShifts = \App\Models\Shift::where('account_id', $staff->account_id)
+        $staffShifts = Shift::where('account_id', $staff->account_id)
             ->where(fn ($q) => $q->where('staff_id', $staff->id)->orWhere('staff_id_2', $staff->id))
             ->with(['jobs.booking', 'staff', 'staff2'])
             ->orderBy('shift_date')
@@ -191,14 +211,181 @@ class StaffPortalController extends Controller
             ->get()
             ->keyBy('shift_id');
 
+        // ── Photobooth-booths voor het storing-melden (alle photobooths van dit account + units) ──
+        $allBooths = [];
+        $photoboothAssets = \App\Models\Asset::withoutGlobalScopes()
+            ->where('account_id', $staff->account_id)
+            ->where('category', 'photobooth')
+            ->orderBy('name')
+            ->get();
+        foreach ($photoboothAssets as $pa) {
+            $units = max(1, (int) $pa->stock);
+            for ($u = 1; $u <= $units; $u++) {
+                $allBooths[$pa->id . ':' . $u] = $units > 1
+                    ? $pa->name . ' — ' . $pa->unitTag($u)
+                    : ($pa->boothName($u) ?? $pa->name);
+            }
+        }
+
         return view('staff.portal', compact(
             'staff', 'tab',
             'deliveryBookings', 'pickupBookings',
             'pastDeliveryBookings', 'pastPickupBookings',
             'existingHours', 'allStaffRitten',
             'availableRitten', 'myResponses',
-            'upcomingShifts', 'pastShifts', 'shiftHours'
+            'availableShifts', 'myShiftSignups',
+            'upcomingShifts', 'pastShifts', 'shiftHours', 'allBooths'
         ));
+    }
+
+    /** Aanmelden voor een opengezette shift (beheerder kiest daarna wie 'm doet). */
+    public function shiftSignup(Request $request, string $token): RedirectResponse
+    {
+        $staff = $this->resolveStaff($token);
+        $data  = $request->validate(['shift_id' => ['required', 'integer']]);
+
+        $shift = Shift::withoutGlobalScope('account')
+            ->where('id', $data['shift_id'])
+            ->where('account_id', $staff->account_id)
+            ->where('is_open', true)
+            ->first();
+
+        if (! $shift || $shift->freeSlots() < 1 || $shift->staff_id == $staff->id || $shift->staff_id_2 == $staff->id) {
+            return redirect(route('staff.portal', $token) . '?tab=beschikbaar')
+                ->with('hours_error', 'Deze shift is niet meer beschikbaar.');
+        }
+
+        ShiftSignup::withoutGlobalScopes()->updateOrCreate(
+            ['shift_id' => $shift->id, 'staff_id' => $staff->id],
+            ['account_id' => $shift->account_id, 'response' => 'yes'],
+        );
+
+        $this->notifyAdminShiftSignup($shift, $staff);
+
+        return redirect(route('staff.portal', $token) . '?tab=beschikbaar')
+            ->with('hours_success', 'Aangemeld! Je beheerder bevestigt wie de shift doet.');
+    }
+
+    /** Aanmelding voor een shift weer intrekken. */
+    public function shiftWithdraw(Request $request, string $token): RedirectResponse
+    {
+        $staff = $this->resolveStaff($token);
+        $data  = $request->validate(['shift_id' => ['required', 'integer']]);
+
+        ShiftSignup::withoutGlobalScopes()
+            ->where('staff_id', $staff->id)
+            ->where('shift_id', $data['shift_id'])
+            ->delete();
+
+        return redirect(route('staff.portal', $token) . '?tab=beschikbaar')
+            ->with('hours_success', 'Afgemeld voor deze shift.');
+    }
+
+    /** Beheerder mailen zodra een medewerker zich voor een shift aanmeldt. */
+    private function notifyAdminShiftSignup(Shift $shift, Staff $staff): void
+    {
+        try {
+            $account = $shift->account;
+            if (! $account?->email) return;
+
+            $datum = $shift->shift_date?->translatedFormat('l j F Y');
+            $jobs  = $shift->jobs->map(fn ($j) => $j->icon() . ' ' . $j->label())->implode(' · ');
+            $planningUrl = route('shifts.index') . '?date=' . $shift->shift_date?->toDateString();
+
+            $htmlBody = '
+            <div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:24px;">
+                <h2 style="margin:0 0 8px;font-size:18px;">🙋 Aanmelding voor een shift</h2>
+                <p style="color:#64748b;margin:0 0 20px;"><strong>'.e($staff->name).'</strong> heeft zich aangemeld voor de shift'.($datum ? ' van <strong>'.$datum.'</strong>' : '').($jobs ? ' ('.e($jobs).')' : '').'.</p>
+                <a href="'.$planningUrl.'" style="display:inline-block;background:#7c3aed;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">Toewijzen in Shifts →</a>
+            </div>';
+
+            app(MailService::class)->sendRaw(
+                $account->email,
+                '🙋 Shift-aanmelding — ' . $staff->name,
+                $htmlBody
+            );
+        } catch (\Exception $e) {
+            \Log::error('notifyAdminShiftSignup mail fout: ' . $e->getMessage());
+        }
+    }
+
+    /** Storing melden vanaf de medewerkersportal (bij een shift). */
+    public function reportIncident(Request $request, string $token): RedirectResponse
+    {
+        $staff = $this->resolveStaff($token);
+
+        $validated = $request->validate([
+            'booth'      => ['required', 'string', 'regex:/^\d+:\d+$/'],
+            'shift_id'   => ['nullable', 'integer'],
+            'note'       => ['required', 'string', 'max:1000'],
+            'resolution' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        [$assetId, $unit] = array_map('intval', explode(':', $validated['booth']));
+
+        // Booth moet een photobooth van dit account zijn
+        $asset = \App\Models\Asset::withoutGlobalScopes()
+            ->where('account_id', $staff->account_id)
+            ->where('category', 'photobooth')
+            ->find($assetId);
+        abort_if(! $asset, 404);
+
+        // Datum: van de shift indien bekend, anders vandaag
+        $occurredOn = now()->toDateString();
+        if (! empty($validated['shift_id'])) {
+            $shift = \App\Models\Shift::where('account_id', $staff->account_id)->find($validated['shift_id']);
+            if ($shift) $occurredOn = $shift->shift_date->toDateString();
+        }
+
+        $resolution = trim((string) ($validated['resolution'] ?? ''));
+
+        \App\Models\PhotoboothIncident::create([
+            'account_id'           => $staff->account_id,
+            'asset_id'             => $asset->id,
+            'unit_number'          => $unit ?: null,
+            'shift_id'             => $validated['shift_id'] ?? null,
+            'reported_by_staff_id' => $staff->id,
+            'occurred_on'          => $occurredOn,
+            'note'                 => trim($validated['note']),
+            'resolution'           => $resolution !== '' ? $resolution : null,
+            'resolved'             => $resolution !== '',
+        ]);
+
+        $boothLabel = $asset->name . ($unit ? ' — ' . $asset->unitTag($unit) : '');
+
+        return redirect()
+            ->route('staff.portal', ['token' => $token, 'tab' => $request->input('tab', 'aankomend')])
+            ->with('hours_success', '⚠️ Storing gemeld voor ' . $boothLabel . '. Bedankt!');
+    }
+
+    /** Algemene melding van een medewerker (iets kapot / missen / aanpassen) → mail naar beheerder. */
+    public function submitReport(Request $request, string $token): RedirectResponse
+    {
+        $staff = $this->resolveStaff($token);
+
+        $validated = $request->validate([
+            'message' => ['required', 'string', 'max:2000'],
+        ]);
+
+        $message = trim($validated['message']);
+        $adminEmail = $staff->account?->email;
+
+        if ($adminEmail) {
+            $body = '<p><strong>' . e($staff->name) . '</strong> heeft een melding gemaakt via het medewerkersportal:</p>'
+                . '<blockquote style="border-left:3px solid #cbd5e1;margin:12px 0;padding:6px 12px;color:#334155;white-space:pre-line;">'
+                . nl2br(e($message)) . '</blockquote>'
+                . '<p style="color:#64748b;font-size:13px;">Verstuurd op ' . now()->format('d-m-Y H:i') . '.</p>';
+
+            app(\App\Services\MailService::class)->sendRaw(
+                $adminEmail,
+                '💬 Nieuwe melding van ' . $staff->name,
+                $body
+            );
+        }
+
+        return redirect()
+            ->route('staff.portal', ['token' => $token, 'tab' => $request->input('tab', 'aankomend')])
+            ->with('hours_success', '💬 Bedankt! Je melding is doorgestuurd naar Flitsmoment.');
     }
 
     /** Uren indienen voor een hele shift (vervangt uren per losse rit). */

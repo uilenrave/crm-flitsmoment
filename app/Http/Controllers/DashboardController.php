@@ -35,6 +35,11 @@ class DashboardController extends Controller
             now()->addMinutes(5),
             fn() => $this->analyticsService->getOutstandingInvoiceStats($accountId)
         );
+        $categoryRevenue  = Cache::remember(
+            "dashboard:catrev:{$accountId}",
+            now()->addMinutes(5),
+            fn() => $this->analyticsService->getCategoryRevenue($accountId)
+        );
         $conversionFunnel = $this->analyticsService->getConversionFunnel($accountId);
         $upcomingEvents   = $this->analyticsService->getUpcomingEvents($accountId, 7);
         $recentLeads      = $this->analyticsService->getRecentLeads($accountId, 5);
@@ -62,7 +67,8 @@ class DashboardController extends Controller
             'dateRange',
             'bookingsTrendChartData',
             'revenueTrendChartData',
-            'staffHoursStats'
+            'staffHoursStats',
+            'categoryRevenue'
         ));
     }
 

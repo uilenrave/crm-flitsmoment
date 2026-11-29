@@ -151,6 +151,67 @@
 
     </div>
 
+    {{-- Omzet per producttype (asset-categorie), per jaar en per maand --}}
+    @if(!empty($categoryRevenue['categories']))
+    <div class="card" style="padding:1.5rem;margin-bottom:2rem;">
+        <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:.75rem;margin-bottom:1rem;">
+            <h3 style="font-size:1rem;font-weight:600;margin:0;color:#111827;">🎨 Omzet per producttype</h3>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:.5rem;">
+                <label for="catrev-year" style="font-size:.8rem;color:#64748b;">Jaar</label>
+                <select id="catrev-year" onchange="catRevSelectYear(this.value)"
+                        style="padding:.3rem .6rem;border:1px solid #e2e8f0;border-radius:.4rem;font-size:.85rem;font-weight:600;color:#111827;">
+                    @foreach($categoryRevenue['years'] as $yr)
+                        <option value="{{ $yr }}" @selected($yr === $categoryRevenue['current_year'])>{{ $yr }}</option>
+                    @endforeach
+                </select>
+            </div>
+        </div>
+
+        <canvas id="catRevChart" style="max-height:300px;margin-bottom:1.25rem;"></canvas>
+
+        @foreach($categoryRevenue['years'] as $yr)
+        <div class="catrev-table" data-year="{{ $yr }}" style="{{ $yr === $categoryRevenue['current_year'] ? '' : 'display:none;' }}overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:.82rem;min-width:520px;">
+                <thead>
+                    <tr style="text-align:right;color:#64748b;font-size:.72rem;text-transform:uppercase;">
+                        <th style="padding:.4rem .5rem;text-align:left;">Maand</th>
+                        @foreach($categoryRevenue['categories'] as $slug => $label)
+                            <th style="padding:.4rem .5rem;">{{ $label }}</th>
+                        @endforeach
+                        <th style="padding:.4rem .5rem;">Totaal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($categoryRevenue['labels'] as $mi => $mName)
+                        @php $monthTotal = 0; @endphp
+                        <tr style="border-top:1px solid #f1f5f9;text-align:right;">
+                            <td style="padding:.35rem .5rem;text-align:left;color:#475569;font-weight:600;">{{ $mName }}</td>
+                            @foreach($categoryRevenue['categories'] as $slug => $label)
+                                @php $val = $categoryRevenue['data'][$yr][$slug][$mi] ?? 0; $monthTotal += $val; @endphp
+                                <td style="padding:.35rem .5rem;color:{{ $val > 0 ? '#111827' : '#cbd5e1' }};">€<span class="btw-amount" data-amount="{{ $val }}" data-decimals="0">{{ number_format($val / 1.21, 0, ',', '.') }}</span></td>
+                            @endforeach
+                            <td style="padding:.35rem .5rem;font-weight:700;color:#111827;">€<span class="btw-amount" data-amount="{{ $monthTotal }}" data-decimals="0">{{ number_format($monthTotal / 1.21, 0, ',', '.') }}</span></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+                <tfoot>
+                    <tr style="border-top:2px solid #e2e8f0;text-align:right;font-weight:700;background:#f8fafc;">
+                        <td style="padding:.5rem;text-align:left;">Totaal {{ $yr }}</td>
+                        @foreach($categoryRevenue['categories'] as $slug => $label)
+                            @php $catTotal = $categoryRevenue['totals'][$yr][$slug] ?? 0; @endphp
+                            <td style="padding:.5rem;color:#111827;">€<span class="btw-amount" data-amount="{{ $catTotal }}" data-decimals="0">{{ number_format($catTotal / 1.21, 0, ',', '.') }}</span></td>
+                        @endforeach
+                        <td style="padding:.5rem;color:#111827;">€<span class="btw-amount" data-amount="{{ $categoryRevenue['totals'][$yr]['__total'] ?? 0 }}" data-decimals="0">{{ number_format(($categoryRevenue['totals'][$yr]['__total'] ?? 0) / 1.21, 0, ',', '.') }}</span></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        @endforeach
+
+        <p style="font-size:.72rem;color:#94a3b8;margin-top:.7rem;">Omzet per producttype op basis van de eventdatum en de geboekte producten (prijs × aantal). Bedragen excl./incl. btw volgens de schakelaar bovenaan. Regels zonder gekoppeld product vallen onder "Overig".</p>
+    </div>
+    @endif
+
     {{-- Openstaande betalingen & facturatie --}}
     @php
         $oTot = $outstanding['total'];
@@ -477,6 +538,58 @@ if (revenueChart) {
     revenueChart.update();
 }
 
+// ── Omzet per producttype: gestapelde staafgrafiek + jaarwissel ──
+const catRev = @json($categoryRevenue ?? null);
+let catRevChart = null;
+let catRevYear = catRev ? catRev.current_year : null;
+
+function catRevDatasets(year) {
+    if (!catRev) return [];
+    return Object.keys(catRev.categories).map(slug => {
+        const raw = (catRev.data[year] && catRev.data[year][slug]) ? catRev.data[year][slug] : new Array(12).fill(0);
+        return {
+            label: catRev.categories[slug],
+            data: raw.map(v => btwIncl ? v : +(v / BTW).toFixed(2)),
+            backgroundColor: catRev.colors[slug] || '#94a3b8',
+            stack: 'omzet',
+            borderRadius: 3,
+        };
+    });
+}
+
+const catRevCanvas = document.getElementById('catRevChart');
+if (catRevCanvas && catRev) {
+    catRevChart = new Chart(catRevCanvas, {
+        type: 'bar',
+        data: { labels: catRev.labels, datasets: catRevDatasets(catRevYear) },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+                x: { stacked: true },
+                y: { stacked: true, beginAtZero: true, ticks: { callback: v => '€' + Number(v).toLocaleString('nl-NL') } },
+            },
+            plugins: {
+                legend: { position: 'bottom' },
+                tooltip: { callbacks: { label: c => c.dataset.label + ': €' + Number(c.parsed.y).toLocaleString('nl-NL', { maximumFractionDigits: 0 }) } },
+            },
+        },
+    });
+}
+window.__catRevChart = catRevChart;
+
+function catRevSelectYear(year) {
+    catRevYear = parseInt(year, 10);
+    document.querySelectorAll('.catrev-table').forEach(t => {
+        t.style.display = (parseInt(t.dataset.year, 10) === catRevYear) ? '' : 'none';
+    });
+    if (catRevChart) {
+        catRevChart.data.datasets = catRevDatasets(catRevYear);
+        catRevChart.update();
+    }
+}
+
 function toggleBtw() {
     btwIncl = !btwIncl;
     const toggle = document.getElementById('btw-toggle');
@@ -506,6 +619,12 @@ function toggleBtw() {
             ds.data = orig.map(v => v !== null ? +(btwIncl ? v : v / BTW).toFixed(2) : null);
         });
         revenueChart.update();
+    }
+
+    // Omzet-per-producttype grafiek volgt dezelfde btw-schakelaar
+    if (catRevChart) {
+        catRevChart.data.datasets = catRevDatasets(catRevYear);
+        catRevChart.update();
     }
 }
 </script>

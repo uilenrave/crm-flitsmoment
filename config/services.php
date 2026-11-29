@@ -59,4 +59,10 @@ return [
         'default' => env('IMAGE_GENERATION_PROVIDER', 'gemini'),
     ],
 
+    'sociana' => [
+        'webhook_url'    => env('SOCIANA_WEBHOOK_URL'),
+        'webhook_key'    => env('SOCIANA_WEBHOOK_KEY'),
+        'webhook_header' => env('SOCIANA_WEBHOOK_HEADER', 'Authorization'),
+    ],
+
 ];

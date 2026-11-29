@@ -73,6 +73,7 @@ class BoothController extends Controller
             'latest'       => $latest,
             'events'       => $events,
             'boothOptions' => $this->boothOptions(),
+            'defaults'     => array_merge(\App\Services\BoothSettings::DEFAULTS, \App\Services\BoothSettings::clean(auth()->user()->account->booth_defaults ?? [])),
             'releases'     => BoothRelease::all()->sort(fn ($x, $y) => version_compare($y->version, $x->version))->values(),
             'channels'     => config('booth.channels'),
             'features'     => config('booth.features'),

@@ -187,7 +187,7 @@ class BoothDeviceApiTest extends TestCase
         $res->assertJsonPath('data.update.channel', 'beta')
             ->assertJsonPath('data.update.allowed', true)
             ->assertJsonPath('data.features.gif', true)
-            ->assertJsonPath('data.features.ai_strips', false);
+            ->assertJsonPath('data.features.ai_strips', true);
 
         $this->assertArrayNotHasKey('bestaat_niet', $res->json('data.features'));
     }

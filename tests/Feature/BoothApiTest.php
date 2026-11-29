@@ -48,6 +48,7 @@ class BoothApiTest extends TestCase
             $table->string('gallery_token', 32)->nullable();
             $table->string('production_file_path')->nullable();
             $table->timestamp('production_file_at')->nullable();
+            $table->text('extra_production_files')->nullable();
             $table->timestamps();
         });
 
@@ -267,5 +268,34 @@ class BoothApiTest extends TestCase
         $this->get($url, ['Authorization' => 'Bearer ' . $plainB])->assertNotFound();
         $this->get("/api/booth/bookings/{$without->id}/production-file", ['Authorization' => 'Bearer ' . $plainA])->assertNotFound();
         $this->get($url)->assertStatus(401);
+    }
+
+    public function test_alle_ontwerpen_van_een_boeking_komen_mee_en_zijn_op_te_halen(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+        $disk->put('production/hoofd.png', 'HOOFD');
+        $disk->put('production/extra.png', 'EXTRA');
+
+        $account = $this->account();
+        [, $plain] = $this->token($account);
+        $booking = $this->booking($account, [
+            'production_file_path'   => 'production/hoofd.png',
+            'production_file_at'     => now(),
+            'extra_production_files' => [['path' => 'production/extra.png', 'name' => 'Polaroid', 'at' => '2026-11-12 10:00:00']],
+        ]);
+        $zonder = $this->booking($account);
+
+        $rows = collect($this->callApi($plain)->assertOk()->json('data'));
+        $designs = $rows->firstWhere('id', $booking->id)['designs'];
+
+        $this->assertSame(['main', 'extra-0'], array_column($designs, 'key'));
+        $this->assertSame('Polaroid', $designs[1]['name']);
+        $this->assertSame([], $rows->firstWhere('id', $zonder->id)['designs']);
+
+        $auth = ['Authorization' => 'Bearer ' . $plain];
+        $this->assertSame('HOOFD', $this->get("/api/booth/bookings/{$booking->id}/production-file", $auth)->assertOk()->streamedContent());
+        $this->assertSame('EXTRA', $this->get("/api/booth/bookings/{$booking->id}/production-file/0", $auth)->assertOk()->streamedContent());
+        $this->get("/api/booth/bookings/{$booking->id}/production-file/5", $auth)->assertNotFound();
     }
 }

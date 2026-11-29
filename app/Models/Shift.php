@@ -16,7 +16,7 @@ class Shift extends Model
 
     protected $fillable = [
         'account_id', 'staff_id', 'staff_id_2', 'shift_date', 'start_at', 'start_manual',
-        'start_address', 'end_address', 'notes',
+        'start_address', 'end_address', 'notes', 'is_open',
         'route_cache', 'total_minutes', 'end_at',
     ];
 
@@ -25,6 +25,7 @@ class Shift extends Model
         'start_at'      => 'datetime',
         'end_at'        => 'datetime',
         'start_manual'  => 'boolean',
+        'is_open'       => 'boolean',
         'route_cache'   => 'array',
         'total_minutes' => 'integer',
     ];
@@ -63,6 +64,36 @@ class Shift extends Model
     public function jobs(): HasMany
     {
         return $this->hasMany(ShiftJob::class)->orderBy('sort_order');
+    }
+
+    public function signups(): HasMany
+    {
+        return $this->hasMany(ShiftSignup::class);
+    }
+
+    /** Aantal vrije medewerker-plekken (max 2). */
+    public function freeSlots(): int
+    {
+        return (int) is_null($this->staff_id) + (int) is_null($this->staff_id_2);
+    }
+
+    /** Beide plekken bezet? */
+    public function isFull(): bool
+    {
+        return $this->freeSlots() === 0;
+    }
+
+    /** Wijs een medewerker toe aan de eerste vrije plek. Geeft false als de shift al vol is. */
+    public function assignStaffToFreeSlot(int $staffId): bool
+    {
+        if (is_null($this->staff_id)) {
+            $this->staff_id = $staffId;
+        } elseif (is_null($this->staff_id_2) && $this->staff_id != $staffId) {
+            $this->staff_id_2 = $staffId;
+        } else {
+            return false;
+        }
+        return true;
     }
 
     /** Startlocatie: eigen adres of anders het standaard depot (Ravenswade 132). */

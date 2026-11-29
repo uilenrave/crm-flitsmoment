@@ -79,9 +79,68 @@
         .kop p { color: var(--gedempt); font-size: 12.5px; margin-top: 2px; }
         .kop { margin-bottom: 20px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 
+        .kop h1 { display: flex; align-items: center; gap: 8px; }
+        .pen {
+            background: none; border: none; cursor: pointer; padding: 4px;
+            color: var(--zacht); border-radius: 6px; line-height: 0;
+            opacity: 0; transition: opacity .12s, background .12s, color .12s;
+        }
+        .kop:hover .pen, .pen:focus-visible, .pen.aan { opacity: 1; }
+        .pen:hover { background: rgba(0,0,0,.05); color: var(--gedempt); }
+
+        .lijstform { display: none; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+        .lijstform.open { display: block; }
+        .lijstform input[type=color] { padding: 2px; height: 33px; cursor: pointer; }
+        .verwijderform { margin-top: 4px; }
+        .foutje { color: var(--rood); font-size: 12px; margin-top: 6px; }
+
         .menuknop { display: none; background: none; border: none; cursor: pointer;
                     padding: 6px; color: var(--gedempt); border-radius: 8px; }
         .menuknop:hover { background: rgba(0,0,0,.05); }
+
+        /* ── Dagplan (1-3-5) ──────────────────────────────────────── */
+        .dagplan {
+            position: sticky; top: 0; z-index: 12;
+            background: var(--nav); border-bottom: 1px solid var(--line);
+            padding: 12px 28px 14px;
+        }
+        .dagplan-kop { display: flex; align-items: center; gap: 9px; margin-bottom: 11px; }
+        .dp-pijl { display: none; }
+        .dp-titel { font-size: 13px; font-weight: 700; }
+        .dp-samenvatting { flex: 1; font-size: 11.5px; color: var(--gedempt); }
+        .dp-pijl { color: var(--zacht); line-height: 0; transition: transform .2s; }
+
+        .dagplan-blokken { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; max-width: 980px; }
+        .dp-blok { display: flex; flex-direction: column; gap: 3px; }
+        .dp-blok-kop { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 3px; }
+        .dp-label {
+            font-size: 10px; font-weight: 700; letter-spacing: .09em;
+            text-transform: uppercase; color: var(--zacht);
+        }
+        .dp-teller { font-size: 10.5px; color: var(--zacht); font-variant-numeric: tabular-nums; }
+        .dp-blok.vol .dp-teller { color: var(--groen); font-weight: 600; }
+        .dp-blok.over .dp-teller { color: var(--rood); font-weight: 600; }
+
+        .dp-item {
+            display: flex; align-items: center; gap: 7px;
+            background: #fff; border-radius: 7px; padding: 5px 7px;
+            font-size: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.05);
+        }
+        .dp-titel-item { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .dp-item.af .dp-titel-item { color: var(--zacht); text-decoration: line-through; }
+        .dp-uit {
+            border: none; background: none; color: var(--zacht); cursor: pointer;
+            font-size: 15px; line-height: 1; padding: 0 2px; border-radius: 4px; opacity: 0;
+        }
+        .dp-item:hover .dp-uit { opacity: 1; }
+        .dp-uit:hover { color: var(--rood); }
+        .vink.klein { width: 13px; height: 13px; margin-top: 0; }
+        .vink.klein.aan::after { width: 3px; height: 6px; margin: 1px 0 0 4px; }
+
+        .dp-plek {
+            height: 27px; border: 1px dashed #dedcd7; border-radius: 7px;
+        }
+        .dagplan.leeg .dp-plek { border-color: #e5e3de; }
 
         /* ── Secties en regels ────────────────────────────────────── */
         .sectie + .sectie { margin-top: 26px; }
@@ -125,6 +184,22 @@
         }
         .bron:hover { background: #e2e9f2; }
         .vlag { color: var(--amber); font-size: 11px; }
+
+        .formaat {
+            font-size: 9.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+            color: #7a6a4a; background: #f6efdf; border-radius: 4px; padding: 1px 5px; white-space: nowrap;
+        }
+        .formaat.middel { color: #4a5f7a; background: #e9eff6; }
+        .formaat.groot  { color: #6b4a7a; background: #f1e9f6; }
+
+        .naarvandaag {
+            border: 1px solid var(--line); background: #fff; border-radius: 7px;
+            padding: 3px 8px; font-size: 11px; color: var(--gedempt); cursor: pointer;
+            white-space: nowrap; opacity: 0; transition: opacity .12s, border-color .12s, color .12s;
+        }
+        .item:hover .naarvandaag, .naarvandaag:focus-visible { opacity: 1; }
+        .naarvandaag:hover { border-color: #cfd8e6; color: var(--accent); }
+        .naarvandaag.ingepland { opacity: 1; border-color: transparent; background: #eef4ff; color: var(--accent); font-weight: 600; }
 
         .wanneer { font-size: 11.5px; color: var(--gedempt); white-space: nowrap;
                    padding-top: 1px; font-variant-numeric: tabular-nums; }
@@ -173,6 +248,13 @@
             color: var(--tekst); outline: none;
         }
         .detail textarea { min-height: 56px; resize: vertical; margin-bottom: 10px; }
+        .detail .titelveld {
+            width: 100%; border: 1px solid transparent; border-radius: 8px;
+            padding: 6px 9px; margin: 0 0 8px -9px; background: none;
+            font: inherit; font-size: 13.5px; font-weight: 600; color: var(--tekst); outline: none;
+        }
+        .detail .titelveld:hover { border-color: var(--line); }
+        .detail .titelveld:focus { border-color: #cfd8e6; background: #fff; }
         .veld input:focus, .veld select:focus, .detail textarea:focus { border-color: #cfd8e6; }
         .detail-acties { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
         .knopje {
@@ -237,6 +319,15 @@
             .binnen { padding: 18px 16px 150px; max-width: none; }
             .invoer { left: 0; padding: 16px 16px calc(14px + env(safe-area-inset-bottom)); }
             .hint { display: none; }
+            .pen { opacity: 1; }
+            .dagplan { padding: 10px 16px 12px; }
+            .dagplan-kop { cursor: pointer; margin-bottom: 0; }
+            .dp-pijl { display: block; }
+            .dagplan .dagplan-blokken { display: none; }
+            .dagplan.uit .dagplan-blokken { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 11px; }
+            .dagplan.uit .dp-pijl { transform: rotate(180deg); }
+            .dp-uit { opacity: 1; }
+            .naarvandaag { opacity: 1; }
         }
         @media (prefers-reduced-motion: reduce) {
             .item, .item.weg, .nav { transition: none; }
@@ -303,6 +394,8 @@
 <div class="scherm" id="scherm" onclick="menuDicht()"></div>
 
 <main class="hoofd">
+    @include('todo._dagplan')
+
     <div class="binnen">
         @yield('inhoud')
     </div>
@@ -314,6 +407,11 @@
         <form class="invoer-rij" id="invoerform" autocomplete="off">
             <input type="text" id="invoerveld" placeholder="Nieuw…"
                    aria-label="Nieuw item" enterkeyhint="done">
+            <div class="soorten" role="group" aria-label="Formaat">
+                <button type="button" class="soort formaatknop aan" data-formaat="klein"  title="5-15 minuten">S</button>
+                <button type="button" class="soort formaatknop" data-formaat="middel" title="30-60 minuten">M</button>
+                <button type="button" class="soort formaatknop" data-formaat="groot"  title="2-4 uur">L</button>
+            </div>
             <div class="soorten" role="group" aria-label="Soort item">
                 <button type="button" class="soort aan" data-soort="taak">Taak</button>
                 <button type="button" class="soort" data-soort="kopen">Kopen</button>
@@ -322,6 +420,7 @@
         </form>
         <div class="hint">
             <span><kbd>N</kbd> taak · <kbd>K</kbd> kopen · <kbd>L</kbd> leren</span>
+            <span><kbd>S</kbd> <kbd>M</kbd> <kbd>L</kbd> formaat · <kbd>T</kbd> erbij op vandaag</span>
             <span><kbd>/</kbd> zoeken</span>
             <span>Herkent zelf: <kbd>morgen</kbd> <kbd>€ 89</kbd> <kbd>@conrad</kbd></span>
         </div>
@@ -337,6 +436,8 @@ const ROUTES = {
     zoeken:  @json(route('todo.zoeken')),
 };
 let soort = 'taak';
+let formaat = localStorage.getItem('todo-formaat') || 'klein';
+let opVandaag = false;
 let nieuweLijst = @json($lijstId ?? null);
 
 function verstuur(url, methode, data) {
@@ -363,6 +464,14 @@ function zachtHerladen() {
                 document.getElementById('nav').replaceWith(navNieuw);
                 if (open) navNieuw.classList.add('open');
             }
+            const planNieuw = doc.querySelector('#dagplan');
+            const planOud   = document.querySelector('#dagplan');
+            if (planNieuw && planOud) {
+                const uit = planOud.classList.contains('uit');
+                planOud.replaceWith(planNieuw);
+                if (uit) planNieuw.classList.add('uit');
+            }
+
             const kop = doc.querySelector('.kop p');
             if (kop) document.querySelector('.kop p').textContent = kop.textContent;
             koppel();
@@ -397,10 +506,30 @@ function klapUit(el) {
     }
 }
 
+/* Velden die bepalen wáár een item staat: die vragen om een verse lijst.
+   De rest werken we ter plekke bij, zodat het paneel niet dichtklapt. */
+const VERPLAATST = ['due_date', 'task_list_id', 'size'];
+
 function bewaarVeld(veld) {
-    const id = veld.closest('[data-id]').dataset.id;
+    const blok = veld.closest('[data-id]');
+    const id   = blok.dataset.id;
+
+    // Een taak zonder titel bestaat niet: zet 'm terug zoals hij was.
+    if (veld.name === 'title' && veld.value.trim() === '') {
+        veld.value = blok.previousElementSibling?.querySelector('.titel')?.textContent.trim() || '';
+        return;
+    }
+
     verstuur(ROUTES.item(id), 'PATCH', { [veld.name]: veld.value === '' ? null : veld.value })
-        .then(zachtHerladen);
+        .then(() => {
+            if (VERPLAATST.includes(veld.name)) { zachtHerladen(); return; }
+
+            if (veld.name === 'title') {
+                const titel = blok.previousElementSibling?.querySelector('.titel');
+                if (titel) titel.childNodes[0].textContent = veld.value.trim() + ' ';
+            }
+        })
+        .catch(() => alert('Opslaan lukte niet. Probeer het nog eens.'));
 }
 
 function haalWeg(knop) {
@@ -426,19 +555,71 @@ document.getElementById('invoerform')?.addEventListener('submit', e => {
     if (!titel) return;
 
     veld.value = '';
-    verstuur(ROUTES.store, 'POST', { title: titel, type: soort, task_list_id: nieuweLijst })
-        .then(zachtHerladen)
+    verstuur(ROUTES.store, 'POST', {
+        title: titel, type: soort, size: formaat, task_list_id: nieuweLijst,
+        planned_for: opVandaag ? new Date().toLocaleDateString('sv') : null,
+    })
+        .then(() => {
+            opVandaag = false;
+            veld.placeholder = 'Nieuw…';
+            zachtHerladen();
+        })
         .catch(() => { veld.value = titel; alert('Opslaan lukte niet. Probeer het nog eens.'); });
 });
 
-document.querySelectorAll('.soort').forEach(knop => {
+document.querySelectorAll('.soort[data-soort]').forEach(knop => {
     knop.addEventListener('click', () => {
-        document.querySelectorAll('.soort').forEach(k => k.classList.remove('aan'));
+        document.querySelectorAll('.soort[data-soort]').forEach(k => k.classList.remove('aan'));
         knop.classList.add('aan');
         soort = knop.dataset.soort;
         document.getElementById('invoerveld').focus();
     });
 });
+
+document.querySelectorAll('.formaatknop').forEach(knop => {
+    knop.classList.toggle('aan', knop.dataset.formaat === formaat);
+    knop.addEventListener('click', () => {
+        document.querySelectorAll('.formaatknop').forEach(k => k.classList.remove('aan'));
+        knop.classList.add('aan');
+        formaat = knop.dataset.formaat;
+        try { localStorage.setItem('todo-formaat', formaat); } catch (e) {}
+        document.getElementById('invoerveld').focus();
+    });
+});
+
+function kiesFormaat(naam) {
+    document.querySelector(`.formaatknop[data-formaat="${naam}"]`)?.click();
+}
+
+/* ── Dagplan ──────────────────────────────────────────────────── */
+function naarVandaag(knop) {
+    const id = knop.closest('[data-id]').dataset.id;
+    const erin = !knop.classList.contains('ingepland');
+
+    knop.classList.toggle('ingepland', erin);
+    verstuur(ROUTES.item(id) + '/plan', 'POST', { erin: erin }).then(zachtHerladen);
+}
+
+function uitPlan(knop) {
+    const id = knop.closest('[data-id]').dataset.id;
+    verstuur(ROUTES.item(id) + '/plan', 'POST', { erin: false }).then(zachtHerladen);
+}
+
+/* Afvinken in de balk: blijft staan, doorgestreept, tot middernacht */
+function vinkAfInPlan(knop) {
+    const rij = knop.closest('.dp-item');
+    const id  = rij.dataset.id;
+    const af  = !knop.classList.contains('aan');
+
+    knop.classList.toggle('aan', af);
+    rij.classList.toggle('af', af);
+
+    verstuur(ROUTES.item(id) + '/toggle', 'POST').then(zachtHerladen);
+}
+
+function dagplanUitklappen() {
+    document.getElementById('dagplan').classList.toggle('uit');
+}
 
 function kiesSoort(naam) {
     const knop = document.querySelector(`.soort[data-soort="${naam}"]`);
@@ -456,6 +637,16 @@ document.addEventListener('keydown', e => {
     if (e.key === 'k' || e.key === 'K') { e.preventDefault(); kiesSoort('kopen'); }
     if (e.key === 'l' || e.key === 'L') { e.preventDefault(); kiesSoort('leren'); }
     if (e.key === '/')                  { e.preventDefault(); zoekOpen(); }
+    if (e.key === 's' || e.key === 'S') { e.preventDefault(); kiesFormaat('klein'); }
+    if (e.key === 'm' || e.key === 'M') { e.preventDefault(); kiesFormaat('middel'); }
+    if (e.key === 'g' || e.key === 'G') { e.preventDefault(); kiesFormaat('groot'); }
+    if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        opVandaag = !opVandaag;
+        const veld = document.getElementById('invoerveld');
+        veld.placeholder = opVandaag ? 'Nieuw — komt meteen op vandaag…' : 'Nieuw…';
+        veld.focus();
+    }
 });
 
 function zoekOpen() {
@@ -495,6 +686,18 @@ function koppel() {
             if (dx < -80) morgen(rij.querySelector('.vink'), 1);
         });
     });
+}
+
+function toonLijstform() {
+    const blok = document.getElementById('lijstform');
+    const pen  = document.querySelector('.pen');
+    blok.classList.toggle('open');
+    pen?.classList.toggle('aan', blok.classList.contains('open'));
+    if (blok.classList.contains('open')) {
+        const veld = document.getElementById('lijstnaam');
+        veld.focus();
+        veld.select();
+    }
 }
 
 function menuOpen()  { document.getElementById('nav').classList.add('open'); document.getElementById('scherm').classList.add('open'); }

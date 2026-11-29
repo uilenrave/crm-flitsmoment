@@ -684,16 +684,17 @@ class PortalController extends Controller
         $types = ['ceremoniemeester', 'eventmanager', 'eventlocatie', 'wij_zelf', 'anders'];
         $data = $request->validate([
             'location_contact_type'  => ['required', 'in:' . implode(',', $types)],
+            'location_contact_name'  => ['required', 'string', 'max:150'],
             'location_contact_phone' => ['required', 'string', 'max:40'],
-            'location_contact_email' => ['nullable', 'email', 'max:150'],
         ], [
+            'location_contact_name.required'  => 'Vul de naam van de contactpersoon in.',
             'location_contact_phone.required' => 'Vul een telefoonnummer in voor de contactpersoon.',
         ]);
 
         $booking->update([
             'location_contact_type'  => $data['location_contact_type'],
+            'location_contact_name'  => $data['location_contact_name'],
             'location_contact_phone' => $data['location_contact_phone'],
-            'location_contact_email' => $data['location_contact_email'] ?? null,
         ]);
 
         // Korte notificatie naar de admin zodat je de info binnen hebt.
@@ -703,13 +704,12 @@ class PortalController extends Controller
                 'eventlocatie' => 'Eventlocatie', 'wij_zelf' => 'Wij zelf (klant)', 'anders' => 'Anders',
             ];
             $rol   = $labels[$data['location_contact_type']] ?? $data['location_contact_type'];
-            $extra = $data['location_contact_email'] ? ' · ' . e($data['location_contact_email']) : '';
             $crm   = route('bookings.show', $booking->id);
             app(MailService::class)->sendRaw(
                 $booking->account->email,
                 "📇 Contactpersoon op locatie — {$booking->customer_name} ({$booking->booking_number})",
                 "<p><strong>" . e($booking->customer_name) . "</strong> heeft de contactpersoon op locatie ingevuld voor boeking <strong>{$booking->booking_number}</strong>:</p>"
-                . "<p style='font-size:15px;'><strong>" . e($rol) . "</strong><br>📞 " . e($data['location_contact_phone']) . $extra . "</p>"
+                . "<p style='font-size:15px;'><strong>" . e($data['location_contact_name']) . "</strong> (" . e($rol) . ")<br>📞 " . e($data['location_contact_phone']) . "</p>"
                 . "<p><a href='{$crm}' style='display:inline-block;background:#2563eb;color:#fff;padding:.5rem 1rem;border-radius:.4rem;text-decoration:none;font-weight:600;'>Openen in CRM →</a></p>"
             );
         }

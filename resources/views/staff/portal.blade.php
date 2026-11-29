@@ -122,6 +122,18 @@
     <div class="flash-error">⚠️ {{ session('hours_error') }}</div>
     @endif
 
+    {{-- Algemene melding: iets kapot, iets missen of iets dat aangepast moet worden --}}
+    <details style="border:1px solid #e2e8f0;border-radius:.75rem;padding:.75rem 1rem;margin-bottom:1.25rem;background:#fff;">
+        <summary style="cursor:pointer;font-weight:700;color:#334155;list-style:none;">💬 Iets melden <span style="font-weight:400;color:#94a3b8;font-size:.85rem;">— kapot, missen of aanpassen?</span></summary>
+        <form method="POST" action="{{ route('staff.portal.report', $staff->public_token) }}" style="margin-top:.7rem;">
+            @csrf
+            <input type="hidden" name="tab" value="{{ $tab ?? 'aankomend' }}">
+            <textarea name="message" required rows="3" placeholder="Beschrijf wat er kapot is, wat je mist of wat er aangepast moet worden…"
+                      style="width:100%;padding:.6rem .7rem;border:1px solid #e2e8f0;border-radius:.6rem;font-size:.95rem;resize:vertical;box-sizing:border-box;"></textarea>
+            <button type="submit" style="margin-top:.6rem;background:#0e7490;color:#fff;border:none;border-radius:.6rem;padding:.6rem 1.1rem;font-size:.9rem;font-weight:700;cursor:pointer;">Versturen naar Flitsmoment</button>
+        </form>
+    </details>
+
     @php
         // Helper: bouw rittenlijst uit delivery + pickup collections
         function buildRitten($deliveries, $pickups): \Illuminate\Support\Collection {
@@ -153,37 +165,93 @@
         <a href="{{ route('staff.portal', $staff->public_token) }}"
            class="tab-btn {{ $tab === 'aankomend' ? 'active' : '' }}">
             📅 Aankomend
-            @if($allRitten->count() > 0)
-                <span style="font-size:.72rem;background:{{ $tab === 'aankomend' ? '#fef3c7' : '#e2e8f0' }};color:{{ $tab === 'aankomend' ? '#92400e' : '#64748b' }};padding:.05rem .4rem;border-radius:999px;margin-left:.25rem;">{{ $allRitten->count() }}</span>
+            @if($upcomingShifts->count() > 0)
+                <span style="font-size:.72rem;background:{{ $tab === 'aankomend' ? '#fef3c7' : '#e2e8f0' }};color:{{ $tab === 'aankomend' ? '#92400e' : '#64748b' }};padding:.05rem .4rem;border-radius:999px;margin-left:.25rem;">{{ $upcomingShifts->count() }}</span>
             @endif
         </a>
         <a href="{{ route('staff.portal', $staff->public_token) }}?tab=beschikbaar"
            class="tab-btn {{ $tab === 'beschikbaar' ? 'active' : '' }}">
             🔓 Beschikbaar
-            @if($availableRitten->count() > 0)
-                <span style="font-size:.72rem;background:{{ $tab === 'beschikbaar' ? '#dcfce7' : '#e2e8f0' }};color:{{ $tab === 'beschikbaar' ? '#166534' : '#64748b' }};padding:.05rem .4rem;border-radius:999px;margin-left:.25rem;">{{ $availableRitten->count() }}</span>
+            @php $beschikbaarCount = $availableShifts->count() + $availableRitten->count(); @endphp
+            @if($beschikbaarCount > 0)
+                <span style="font-size:.72rem;background:{{ $tab === 'beschikbaar' ? '#dcfce7' : '#e2e8f0' }};color:{{ $tab === 'beschikbaar' ? '#166534' : '#64748b' }};padding:.05rem .4rem;border-radius:999px;margin-left:.25rem;">{{ $beschikbaarCount }}</span>
             @endif
         </a>
         <a href="{{ route('staff.portal', $staff->public_token) }}?tab=archief"
            class="tab-btn {{ $tab === 'archief' ? 'active' : '' }}">
             🗂 Archief
-            @if($pastRitten->count() > 0)
-                <span style="font-size:.72rem;background:{{ $tab === 'archief' ? '#fef3c7' : '#e2e8f0' }};color:{{ $tab === 'archief' ? '#92400e' : '#64748b' }};padding:.05rem .4rem;border-radius:999px;margin-left:.25rem;">{{ $pastRitten->count() }}</span>
+            @if($pastShifts->count() > 0)
+                <span style="font-size:.72rem;background:{{ $tab === 'archief' ? '#fef3c7' : '#e2e8f0' }};color:{{ $tab === 'archief' ? '#92400e' : '#64748b' }};padding:.05rem .4rem;border-radius:999px;margin-left:.25rem;">{{ $pastShifts->count() }}</span>
             @endif
         </a>
     </div>
 
     @if($tab === 'beschikbaar')
         {{-- ── Beschikbare ritten: aanmelden ───────────────────────────── --}}
-        @if($availableRitten->isEmpty())
+        @if($availableShifts->isEmpty() && $availableRitten->isEmpty())
             <div class="empty">
                 <div class="empty-icon">🔓</div>
-                <p style="font-weight:600;margin-bottom:.25rem;">Geen open ritten</p>
-                <p style="font-size:.875rem;">Er staan op dit moment geen ritten open om je voor aan te melden.</p>
+                <p style="font-weight:600;margin-bottom:.25rem;">Niets open</p>
+                <p style="font-size:.875rem;">Er staan op dit moment geen shifts open om je voor aan te melden.</p>
             </div>
         @else
-            <p style="font-size:.875rem;color:#64748b;margin-bottom:1.25rem;">
-                Meld je aan voor de ritten die jij kunt doen. Je beheerder bevestigt daarna wie de rit doet.
+            {{-- ── Open shifts: aanmelden ─────────────────────────────── --}}
+            @if($availableShifts->isNotEmpty())
+                <p style="font-size:.875rem;color:#64748b;margin-bottom:1.25rem;">
+                    Meld je aan voor de shifts die jij kunt doen. Je beheerder bevestigt daarna wie 'm doet.
+                </p>
+                @php $lastMonthS = null; @endphp
+                @foreach($availableShifts as $shift)
+                    @php
+                        $sMonth = $shift->shift_date->format('Y-m');
+                        $myS    = $myShiftSignups[$shift->id] ?? null;
+                    @endphp
+                    @if($sMonth !== $lastMonthS)
+                        @php $lastMonthS = $sMonth; @endphp
+                        <div class="section-title" style="margin-top:1.25rem;">{{ $shift->shift_date->translatedFormat('F Y') }}</div>
+                    @endif
+                    <div class="card">
+                        <div class="card-header">
+                            <div><span class="role-badge badge-delivery">🚐 Shift</span></div>
+                            <div style="text-align:right;">
+                                <div class="card-date">{{ $shift->shift_date->translatedFormat('l j F Y') }}</div>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            @foreach($shift->jobs as $job)
+                                @php $job->setRelation('shift', $shift); $req = $job->requiredAt(); @endphp
+                                <div class="detail-row">
+                                    <div class="detail-icon">{{ $job->icon() }}</div>
+                                    <div class="detail-text">
+                                        <div class="detail-label">{{ $job->label() }}{{ $req ? ' · ' . $req->format('H:i') : '' }}</div>
+                                        📍 {{ $job->locationLabel() }}
+                                    </div>
+                                </div>
+                            @endforeach
+
+                            @if($myS === 'yes')
+                                <div class="uren-status-approved" style="margin-top:.75rem;">✅ <strong>Je hebt je aangemeld</strong> — wacht op bevestiging</div>
+                                <form method="POST" action="{{ route('staff.portal.shift-withdraw', $staff->public_token) }}" style="margin-top:.5rem;">
+                                    @csrf
+                                    <input type="hidden" name="shift_id" value="{{ $shift->id }}">
+                                    <button type="submit" class="combineer-link">↩ Aanmelding intrekken</button>
+                                </form>
+                            @else
+                                <form method="POST" action="{{ route('staff.portal.shift-signup', $staff->public_token) }}" style="margin-top:.75rem;">
+                                    @csrf
+                                    <input type="hidden" name="shift_id" value="{{ $shift->id }}">
+                                    <button type="submit" class="uren-btn" style="width:100%;padding:.6rem;">🙋 Ik wil deze shift</button>
+                                </form>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            @endif
+
+            {{-- ── Oude losse ritten (uitfaserend) ────────────────────── --}}
+            @if($availableRitten->isNotEmpty())
+            <p style="font-size:.875rem;color:#64748b;margin:1.25rem 0;">
+                Losse ritten:
             </p>
             @php $lastMonth = null; @endphp
             @foreach($availableRitten as $rit)
@@ -285,6 +353,7 @@
                 </div>
             </div>
             @endforeach
+            @endif {{-- availableRitten->isNotEmpty --}}
         @endif
 
     @else

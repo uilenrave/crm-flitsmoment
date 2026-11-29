@@ -74,6 +74,10 @@
 .lead-ico-btn.ico-akkoord:hover  { background: #f0fdf4; }
 .lead-ico-btn.ico-afwijzen { border-color: #fca5a5; color: #dc2626; }
 .lead-ico-btn.ico-afwijzen:hover { background: #fef2f2; }
+.lead-ico-btn.ico-convert  { border-color: #93c5fd; color: #2563eb; }
+.lead-ico-btn.ico-convert:hover  { background: #eff6ff; }
+.lead-ico-btn.ico-geen     { border-color: #fdba74; color: #ea580c; }
+.lead-ico-btn.ico-geen:hover     { background: #fff7ed; }
 .lead-ico-btn.ico-delete   { border-color: #cbd5e1; color: #64748b; }
 .lead-ico-btn.ico-delete:hover   { background: #f1f5f9; color: #dc2626; border-color: #fca5a5; }
 .lead-ico-btn.ico-view     { border-color: #e2e8f0; color: #475569; }
@@ -198,6 +202,8 @@
                             <span class="badge" style="background:#dcfce7;color:#16a34a;">Gewonnen</span>
                         @elseif($lead->archive_reason === 'lost')
                             <span class="badge" style="background:#fee2e2;color:#dc2626;">Afgewezen</span>
+                        @elseif($lead->archive_reason === 'no_availability')
+                            <span class="badge" style="background:#fff7ed;color:#ea580c;">🚫 Geen beschikbaarheid</span>
                         @else
                             —
                         @endif
@@ -256,12 +262,24 @@
                                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                                     </button>
                                 </form>
+                                {{-- Omzetten naar boeking (zonder de lead te openen) --}}
+                                <a href="{{ route('bookings.create', ['lead_id' => $lead->id]) }}" class="lead-ico-btn ico-convert" title="Omzetten naar boeking">
+                                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-3-3v6m5 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                </a>
                                 {{-- Afwijzen --}}
                                 <form method="POST" action="{{ route('leads.afwijzen', $lead) }}">
                                     @csrf
                                     <button type="button" class="lead-ico-btn ico-afwijzen" title="Afwijzen"
                                             onclick="crmConfirm('Lead &quot;{{ addslashes($lead->name) }}&quot; afwijzen?', () => this.closest('form').submit())">
                                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                                    </button>
+                                </form>
+                                {{-- Geen beschikbaarheid (eigen afwijzing: geen booth vrij) --}}
+                                <form method="POST" action="{{ route('leads.geen-beschikbaarheid', $lead) }}">
+                                    @csrf
+                                    <button type="button" class="lead-ico-btn ico-geen" title="Geen beschikbaarheid"
+                                            onclick="crmConfirm('Lead &quot;{{ addslashes($lead->name) }}&quot; afwijzen wegens geen beschikbaarheid?', () => this.closest('form').submit())">
+                                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636l-12.728 12.728M12 21a9 9 0 110-18 9 9 0 010 18z"/></svg>
                                     </button>
                                 </form>
                             @endif

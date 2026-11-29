@@ -389,12 +389,14 @@ function dgSelectLogo(id) {
         el.classList.toggle('selected', el.dataset.logoId === id);
     });
     dgDeselectText();
+    if (typeof dgUpdateSelectionButtons === 'function') dgUpdateSelectionButtons();
 }
 
 function dgDeselectLogo() {
     if (!dgActiveLogoId) return;
     dgActiveLogoId = null;
     document.querySelectorAll('.dg-logo-layer').forEach(el => el.classList.remove('selected'));
+    if (typeof dgUpdateSelectionButtons === 'function') dgUpdateSelectionButtons();
 }
 
 function dgCutoutLogo() {
@@ -606,12 +608,16 @@ function dgBindLogoDrag(layer, logo) {
         if (!dragging) return;
         const dxPct = (e.clientX - startX) / rect.width * 100;
         const dyPct = (e.clientY - startY) / rect.height * 100;
-        logo.xPct = Math.min(100, Math.max(0, startXPct + dxPct));
-        logo.yPct = Math.min(100, Math.max(0, startYPct + dyPct));
+        const nx = Math.min(100, Math.max(0, startXPct + dxPct));
+        const ny = Math.min(100, Math.max(0, startYPct + dyPct));
+        // Alt/Option houdt snapping uit; anders magnetisch uitlijnen op midden + andere lagen.
+        const snap = (typeof dgApplyDragSnap === 'function') ? dgApplyDragSnap(nx, ny, logo.id, e.altKey) : { x: nx, y: ny };
+        logo.xPct = snap.x;
+        logo.yPct = snap.y;
         dgRenderLogoLayer(logo);
     });
-    layer.addEventListener('pointerup', () => { dragging = false; dgMarkDirty(); });
-    layer.addEventListener('pointercancel', () => dragging = false);
+    layer.addEventListener('pointerup', () => { dragging = false; if (typeof dgHideGuides === 'function') dgHideGuides(); dgMarkDirty(); });
+    layer.addEventListener('pointercancel', () => { dragging = false; if (typeof dgHideGuides === 'function') dgHideGuides(); });
 }
 
 function dgBindResizeHandle(handle, logo) {
@@ -649,8 +655,8 @@ function dgBindRotateHandle(handle, layer, logo) {
         const angle = Math.atan2(e.clientY - cy, e.clientX - cx) * 180 / Math.PI;
         // De handle rust (bij rotateDeg=0) recht boven het midden, oftewel op -90°.
         const rawDeg = angle + 90;
-        // Snap op 12 standen (elke 30°) zodat een logo niet vrij rond te draaien is.
-        logo.rotateDeg = Math.round(rawDeg / 30) * 30;
+        // Vrij roteren; houd Shift ingedrukt om op 15°-stappen te snappen.
+        logo.rotateDeg = e.shiftKey ? Math.round(rawDeg / 15) * 15 : Math.round(rawDeg);
         dgRenderLogoLayer(logo);
     });
     handle.addEventListener('pointerup', () => { dragging = false; dgMarkDirty(); });
@@ -698,6 +704,14 @@ function dgRenderLogoList() {
         centerBtn.textContent = '↔ Centreren';
         centerBtn.onclick = () => dgCenterLogo(logo.id);
         item.appendChild(centerBtn);
+
+        const dupBtn = document.createElement('button');
+        dupBtn.type = 'button';
+        dupBtn.className = 'dg-logo-list-btn';
+        dupBtn.textContent = '⧉';
+        dupBtn.title = 'Dupliceren';
+        dupBtn.onclick = () => { dgSelectLogo(logo.id); dgDuplicateSelected(); };
+        item.appendChild(dupBtn);
 
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
@@ -830,7 +844,8 @@ function dgBindTextRotate(handle, layer, text) {
         const cy = rect.top + rect.height / 2;
         const angle = Math.atan2(e.clientY - cy, e.clientX - cx) * 180 / Math.PI;
         const rawDeg = angle + 90; // handle rust recht boven het midden (-90°) bij rotateDeg=0
-        text.rotateDeg = Math.round(rawDeg / 30) * 30;
+        // Vrij roteren; houd Shift ingedrukt om op 15°-stappen te snappen.
+        text.rotateDeg = e.shiftKey ? Math.round(rawDeg / 15) * 15 : Math.round(rawDeg);
         dgRenderTextLayer(text);
     });
     handle.addEventListener('pointerup', () => { dragging = false; dgMarkDirty(); });
@@ -856,19 +871,23 @@ function dgBindTextDrag(layer, text) {
         const dxPct = (e.clientX - startX) / rect.width * 100;
         const dyPct = (e.clientY - startY) / rect.height * 100;
         if (Math.abs(dxPct) > 0.3 || Math.abs(dyPct) > 0.3) moved = true;
-        text.xPct = Math.min(100, Math.max(0, startXPct + dxPct));
-        text.yPct = Math.min(100, Math.max(0, startYPct + dyPct));
+        const nx = Math.min(100, Math.max(0, startXPct + dxPct));
+        const ny = Math.min(100, Math.max(0, startYPct + dyPct));
+        const snap = (typeof dgApplyDragSnap === 'function') ? dgApplyDragSnap(nx, ny, text.id, e.altKey) : { x: nx, y: ny };
+        text.xPct = snap.x;
+        text.yPct = snap.y;
         dgRenderTextLayer(text);
     });
     layer.addEventListener('pointerup', () => {
         dragging = false;
+        if (typeof dgHideGuides === 'function') dgHideGuides();
         if (moved) {
             dgMarkDirty();
         } else {
             dgSelectText(text.id);
         }
     });
-    layer.addEventListener('pointercancel', () => dragging = false);
+    layer.addEventListener('pointercancel', () => { dragging = false; if (typeof dgHideGuides === 'function') dgHideGuides(); });
 }
 
 function dgSelectText(id) {
@@ -899,6 +918,7 @@ function dgSelectText(id) {
     dgUpdateTextSizeReadout(text.fontSizePct);
     dgUpdateTextSpacingReadout(text.letterSpacingEm ?? 0);
     dgSyncFontPickerDisplay(text.fontSlug);
+    if (typeof dgUpdateSelectionButtons === 'function') dgUpdateSelectionButtons();
 }
 
 function dgDeselectText() {
@@ -909,6 +929,7 @@ function dgDeselectText() {
     const hint = document.getElementById('dg-text-hint');
     if (panel) panel.style.display = 'none';
     if (hint) hint.style.display = 'block';
+    if (typeof dgUpdateSelectionButtons === 'function') dgUpdateSelectionButtons();
 }
 
 // ── Custom font-dropdown (native <select>-opties stylen per item werkt onbetrouwbaar in browsers) ──
@@ -1356,6 +1377,7 @@ let dgDirty = false;
 function dgMarkDirty() {
     dgDirty = true;
     dgSetSaveBadge('dirty');
+    if (typeof dgRecordHistory === 'function') dgRecordHistory();
 }
 
 function dgSetSaveBadge(state) {
@@ -1599,5 +1621,305 @@ dgWizardInit();
         dgBackgroundHistory.push({ path: curPath, url: curImg.src });
     }
     dgRenderHistory();
+})();
+</script>
+
+<script>
+/* ──────────────────────────────────────────────────────────────────────────
+   Fase 1 — editor-ergonomie: undo/redo, snapping + hulplijnen, sneltoetsen,
+   dupliceren en uitlijnen. Werkt volledig binnen het bestaande state-schema
+   (dgLogos/dgTexts/dgBackgroundPath/dgSelectedMaskId), zodat de preview en de
+   server-render (DesignRenderService) identiek blijven.
+   ────────────────────────────────────────────────────────────────────────── */
+(function () {
+
+    // ── Selectie-afhankelijke knoppen in-/uitschakelen ──
+    window.dgUpdateSelectionButtons = function () {
+        const has = !!(dgActiveLogoId || dgActiveTextId);
+        ['dg-dup', 'dg-del', 'dg-align-x', 'dg-align-y'].forEach(id => {
+            const b = document.getElementById(id);
+            if (b) b.disabled = !has;
+        });
+    };
+
+    // ── Uitlijnen / dupliceren / verwijderen op de huidige selectie ──
+    window.dgAlignSelected = function (axis) {
+        if (dgActiveLogoId) {
+            const l = dgLogos.find(x => x.id === dgActiveLogoId);
+            if (!l) return;
+            if (axis === 'x') l.xPct = 50; else l.yPct = 50;
+            dgRenderLogoLayer(l);
+            dgMarkDirty();
+        } else if (dgActiveTextId) {
+            const t = dgTexts.find(x => x.id === dgActiveTextId);
+            if (!t) return;
+            if (axis === 'x') t.xPct = 50; else t.yPct = 50;
+            dgRenderTextLayer(t);
+            dgMarkDirty();
+        }
+    };
+
+    window.dgDeleteSelected = function () {
+        if (dgActiveLogoId) dgRemoveLogo(dgActiveLogoId);
+        else if (dgActiveTextId) dgRemoveActiveText();
+        dgUpdateSelectionButtons();
+    };
+
+    window.dgDuplicateSelected = function () {
+        if (dgActiveLogoId) {
+            const l = dgLogos.find(x => x.id === dgActiveLogoId);
+            if (!l || dgLogos.length >= DG_MAX_LOGOS) return;
+            dgAddLogoLayer(l.url, l.path, {
+                originalName: l.originalName,
+                xPct: Math.min(96, (l.xPct || 50) + 5),
+                yPct: Math.min(96, (l.yPct || 50) + 5),
+                widthPct: l.widthPct,
+                rotateDeg: l.rotateDeg,
+            });
+            dgMarkDirty();
+        } else if (dgActiveTextId) {
+            const t = dgTexts.find(x => x.id === dgActiveTextId);
+            if (!t) return;
+            dgAddText({
+                content: t.content, color: t.color, fontSlug: t.fontSlug, fontSizePct: t.fontSizePct,
+                xPct: Math.min(96, (t.xPct || 50) + 5), yPct: Math.min(96, (t.yPct || 50) + 5),
+                rotateDeg: t.rotateDeg, fontWeight: t.fontWeight, letterSpacingEm: t.letterSpacingEm,
+            });
+        }
+    };
+
+    // ── Snapping (magnetisch uitlijnen) + hulplijnen ──
+    const DG_SNAP = 1.3; // procent-tolerantie
+
+    function dgNearestTarget(val, targets) {
+        let best = null, bestD = DG_SNAP;
+        for (const t of targets) {
+            const d = Math.abs(val - t);
+            if (d <= bestD) { bestD = d; best = t; }
+        }
+        return best;
+    }
+
+    function dgSnapTargets(axis, excludeId) {
+        const arr = [50]; // canvas-midden
+        dgLogos.forEach(l => { if (l.id !== excludeId) arr.push(axis === 'x' ? l.xPct : l.yPct); });
+        dgTexts.forEach(t => { if (t.id !== excludeId) arr.push(axis === 'x' ? t.xPct : t.yPct); });
+        return arr;
+    }
+
+    function dgEnsureGuides() {
+        const body = document.getElementById('dg-result-body');
+        if (!body) return null;
+        let v = document.getElementById('dg-guide-v');
+        let h = document.getElementById('dg-guide-h');
+        if (!v) { v = document.createElement('div'); v.id = 'dg-guide-v'; v.className = 'dg-guide dg-guide-v'; body.appendChild(v); }
+        if (!h) { h = document.createElement('div'); h.id = 'dg-guide-h'; h.className = 'dg-guide dg-guide-h'; body.appendChild(h); }
+        return { v, h };
+    }
+
+    window.dgApplyDragSnap = function (nx, ny, excludeId, disable) {
+        if (disable) { dgHideGuides(); return { x: nx, y: ny }; }
+        const sx = dgNearestTarget(nx, dgSnapTargets('x', excludeId));
+        const sy = dgNearestTarget(ny, dgSnapTargets('y', excludeId));
+        const x = sx !== null ? sx : nx;
+        const y = sy !== null ? sy : ny;
+        const g = dgEnsureGuides();
+        if (g) {
+            if (sx !== null) { g.v.style.left = x + '%'; g.v.style.display = 'block'; } else { g.v.style.display = 'none'; }
+            if (sy !== null) { g.h.style.top = y + '%'; g.h.style.display = 'block'; } else { g.h.style.display = 'none'; }
+        }
+        return { x, y };
+    };
+
+    window.dgHideGuides = function () {
+        const v = document.getElementById('dg-guide-v');
+        const h = document.getElementById('dg-guide-h');
+        if (v) v.style.display = 'none';
+        if (h) h.style.display = 'none';
+    };
+
+    // ── Undo / redo ──
+    let dgPresent = null;
+    const dgUndoStack = [];
+    const dgRedoStack = [];
+    let dgSuspendHistory = false;
+    let dgRecordTimer = null;
+    const DG_HISTORY_MAX = 60;
+
+    function dgSnapshot() {
+        const img = document.getElementById('dg-design-img');
+        return JSON.stringify({
+            bg: dgBackgroundPath,
+            bgUrl: img ? img.src : null,
+            mask: dgSelectedMaskId,
+            logos: dgLogos.map(l => ({
+                path: l.path, url: l.url, xPct: l.xPct, yPct: l.yPct,
+                widthPct: l.widthPct, rotateDeg: l.rotateDeg, originalName: l.originalName,
+            })),
+            texts: dgTexts.map(t => ({
+                content: t.content, color: t.color, fontSlug: t.fontSlug, fontSizePct: t.fontSizePct,
+                xPct: t.xPct, yPct: t.yPct, rotateDeg: t.rotateDeg, fontWeight: t.fontWeight,
+                letterSpacingEm: t.letterSpacingEm,
+            })),
+        });
+    }
+
+    function dgUpdateUndoButtons() {
+        const u = document.getElementById('dg-undo');
+        const r = document.getElementById('dg-redo');
+        if (u) u.disabled = dgUndoStack.length === 0;
+        if (r) r.disabled = dgRedoStack.length === 0;
+    }
+
+    function dgRecordNow() {
+        if (dgSuspendHistory) return;
+        const s = dgSnapshot();
+        if (dgPresent === null) { dgPresent = s; dgUpdateUndoButtons(); return; }
+        if (s === dgPresent) return;
+        dgUndoStack.push(dgPresent);
+        if (dgUndoStack.length > DG_HISTORY_MAX) dgUndoStack.shift();
+        dgPresent = s;
+        dgRedoStack.length = 0;
+        dgUpdateUndoButtons();
+    }
+
+    // Gedebounced: rappe wijzigingen (typen, slepen) klappen samen tot één stap.
+    window.dgRecordHistory = function () {
+        if (dgSuspendHistory) return;
+        if (dgRecordTimer) clearTimeout(dgRecordTimer);
+        dgRecordTimer = setTimeout(dgRecordNow, 350);
+    };
+
+    function dgFlushHistory() {
+        if (dgRecordTimer) { clearTimeout(dgRecordTimer); dgRecordTimer = null; }
+        dgRecordNow();
+    }
+
+    function dgApplySnapshot(str) {
+        const s = JSON.parse(str);
+        dgSuspendHistory = true;
+
+        // Bestaande lagen weggooien
+        document.querySelectorAll('.dg-logo-layer, .dg-text-layer').forEach(el => el.remove());
+        dgLogos = [];
+        dgTexts = [];
+        dgActiveLogoId = null;
+        dgActiveTextId = null;
+        if (typeof dgDeselectText === 'function') dgDeselectText();
+
+        // Achtergrond
+        dgBackgroundPath = s.bg;
+        const img = document.getElementById('dg-design-img');
+        if (img && s.bgUrl) img.src = s.bgUrl;
+
+        // Masker
+        dgSelectedMaskId = s.mask || null;
+        if (img) {
+            if (s.mask) {
+                dgSelectMask(s.mask);
+            } else {
+                img.style.webkitMaskImage = '';
+                img.style.maskImage = '';
+                if (typeof dgRenderMaskGallery === 'function') dgRenderMaskGallery();
+            }
+        }
+
+        // Logo-lagen (aspect wordt opnieuw uit de afbeelding bepaald)
+        (s.logos || []).forEach(l => {
+            const url = l.url || (l.path && (l.path.startsWith('http') ? l.path : ('/storage/' + l.path)));
+            if (url) dgAddLogoLayer(url, l.path, l, false);
+        });
+
+        // Tekst-lagen
+        (s.texts || []).forEach(t => {
+            const text = {
+                id: 't' + Date.now() + Math.floor(Math.random() * 1000),
+                content: t.content, color: t.color ?? '#000000', fontSlug: t.fontSlug ?? dgDefaultFontSlug,
+                fontSizePct: t.fontSizePct ?? 5, xPct: t.xPct ?? 50, yPct: t.yPct ?? 50,
+                rotateDeg: t.rotateDeg ?? 0, fontWeight: t.fontWeight ?? 400, letterSpacingEm: t.letterSpacingEm ?? 0,
+            };
+            dgTexts.push(text);
+            dgCreateTextLayer(text);
+        });
+
+        if (typeof dgRenderLogoList === 'function') dgRenderLogoList();
+        if (typeof dgUpdateLogoAddState === 'function') dgUpdateLogoAddState();
+        dgUpdateSelectionButtons();
+
+        dgSuspendHistory = false;
+
+        // Herstelde staat wél naar de server opslaan, maar zonder een nieuwe history-stap.
+        dgDirty = true;
+        dgSetSaveBadge('dirty');
+    }
+
+    window.dgUndo = function () {
+        dgFlushHistory();
+        if (dgUndoStack.length === 0) return;
+        dgRedoStack.push(dgPresent);
+        dgPresent = dgUndoStack.pop();
+        dgApplySnapshot(dgPresent);
+        dgUpdateUndoButtons();
+    };
+
+    window.dgRedo = function () {
+        if (dgRedoStack.length === 0) return;
+        dgUndoStack.push(dgPresent);
+        dgPresent = dgRedoStack.pop();
+        dgApplySnapshot(dgPresent);
+        dgUpdateUndoButtons();
+    };
+
+    // ── Sneltoetsen ──
+    document.addEventListener('keydown', function (e) {
+        const tag = (e.target.tagName || '').toLowerCase();
+        const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable;
+        const mod = e.ctrlKey || e.metaKey;
+
+        if (mod && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); e.shiftKey ? dgRedo() : dgUndo(); return; }
+        if (mod && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); dgRedo(); return; }
+
+        if (typing) return; // in tekstvelden geen editor-sneltoetsen kapen
+
+        if (mod && (e.key === 'd' || e.key === 'D')) { e.preventDefault(); dgDuplicateSelected(); return; }
+
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+            if (dgActiveLogoId || dgActiveTextId) { e.preventDefault(); dgDeleteSelected(); }
+            return;
+        }
+
+        if (e.key === 'Escape') {
+            if (typeof dgDeselectLogo === 'function') dgDeselectLogo();
+            if (typeof dgDeselectText === 'function') dgDeselectText();
+            dgUpdateSelectionButtons();
+            return;
+        }
+
+        if (e.key.indexOf('Arrow') === 0) {
+            const step = e.shiftKey ? 2 : 0.5;
+            let dx = 0, dy = 0;
+            if (e.key === 'ArrowLeft') dx = -step;
+            else if (e.key === 'ArrowRight') dx = step;
+            else if (e.key === 'ArrowUp') dy = -step;
+            else if (e.key === 'ArrowDown') dy = step;
+            else return;
+
+            if (dgActiveLogoId) {
+                const l = dgLogos.find(x => x.id === dgActiveLogoId);
+                if (l) { l.xPct = Math.min(100, Math.max(0, l.xPct + dx)); l.yPct = Math.min(100, Math.max(0, l.yPct + dy)); dgRenderLogoLayer(l); e.preventDefault(); dgMarkDirty(); }
+            } else if (dgActiveTextId) {
+                const t = dgTexts.find(x => x.id === dgActiveTextId);
+                if (t) { t.xPct = Math.min(100, Math.max(0, t.xPct + dx)); t.yPct = Math.min(100, Math.max(0, t.yPct + dy)); dgRenderTextLayer(t); e.preventDefault(); dgMarkDirty(); }
+            }
+        }
+    });
+
+    // ── Init: seed de history pas nadat een herstelde sessie (logo-afbeeldingen laden async) klaar is ──
+    setTimeout(function () {
+        if (dgPresent === null) dgPresent = dgSnapshot();
+        dgUpdateUndoButtons();
+        dgUpdateSelectionButtons();
+    }, 1200);
+
 })();
 </script>

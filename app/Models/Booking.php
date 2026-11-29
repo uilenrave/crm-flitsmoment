@@ -69,14 +69,17 @@ class Booking extends Model
         'event_notes',
         'delivery_instructions', 'delivery_instructions_images',
         'strip_status', 'strip_design_url', 'strip_notes', 'strip_feedback', 'strip_feedback_at', 'strip_version', 'strip_comments', 'strip_designs', 'strip_intake_data', 'strip_format', 'strip_design_method', 'strip_self_tool', 'strip_template_id', 'gallery_url', 'gallery_token',
-        'production_file_path', 'production_file_at',
+        'production_file_path', 'production_file_at', 'extra_production_files',
+        'social_allowed', 'client_instagram', 'social_caption', 'social_ready_at',
+        'booth_settings', 'booth_logo_path',
         'base_price', 'total_price', 'amount_total',
         'status', 'payment_status', 'public_token', 'portal_enabled', 'hide_prices', 'gallery_skipped',
         'confirmed_at', 'cancelled_at', 'completed_at',
         'eboekhouden_invoice_id', 'eboekhouden_invoice_number', 'eboekhouden_status', 'eboekhouden_synced_at', 'eboekhouden_relation_id', 'eboekhouden_skip_invoice', 'extra_invoices', 'eboekhouden_pay_url',
+        'moneymonk_invoice_number',
         'intake_data', 'intake_current_step', 'intake_completed', 'intake_completed_at',
         'strip_format', 'pickup_preference', 'pickup_contact_person', 'pickup_contact_time',
-        'location_contact_type', 'location_contact_phone', 'location_contact_email',
+        'location_contact_type', 'location_contact_name', 'location_contact_phone', 'location_contact_email',
         'pending_change', 'pending_change_token',
         'review_mail_sent_at',
         'delivery_staff_id', 'pickup_staff_id', 'delivery_staff_id_2', 'pickup_staff_id_2', 'delivery_open', 'pickup_open',
@@ -109,6 +112,10 @@ class Booking extends Model
         'strip_designs'         => 'array',
         'strip_intake_data'     => 'array',
         'delivery_instructions_images' => 'array',
+        'extra_production_files' => 'array',
+        'social_allowed'         => 'boolean',
+        'social_ready_at'        => 'datetime',
+        'booth_settings'         => 'array',
         'intake_completed'      => 'boolean',
         'in_ze_zone'            => 'boolean',
         'ze_checked_at'         => 'datetime',
@@ -268,6 +275,41 @@ class Booking extends Model
         return $this->hasMany(BookingItem::class);
     }
 
+    /**
+     * Alle productie-ontwerpen als nette lijst: eerst het primaire (production_file_path),
+     * daarna de extra ontwerpen. Elk item: ['path','name','at','primary','index'].
+     * Voor extra ontwerpen is 'index' de positie in extra_production_files (voor download/verwijderen).
+     *
+     * @return array<int, array{path:string,name:?string,at:mixed,primary:bool,index:?int}>
+     */
+    public function productionDesigns(): array
+    {
+        $designs = [];
+
+        if ($this->production_file_path) {
+            $designs[] = [
+                'path'    => $this->production_file_path,
+                'name'    => null,
+                'at'      => $this->production_file_at,
+                'primary' => true,
+                'index'   => null,
+            ];
+        }
+
+        foreach ((array) $this->extra_production_files as $i => $extra) {
+            if (empty($extra['path'])) continue;
+            $designs[] = [
+                'path'    => $extra['path'],
+                'name'    => $extra['name'] ?? null,
+                'at'      => $extra['at'] ?? null,
+                'primary' => false,
+                'index'   => $i,
+            ];
+        }
+
+        return $designs;
+    }
+
     public function deliveryStaff(): BelongsTo
     {
         return $this->belongsTo(Staff::class, 'delivery_staff_id')->withoutGlobalScope(AccountScope::class);
@@ -296,6 +338,21 @@ class Booking extends Model
     public function rideSignups(): HasMany
     {
         return $this->hasMany(RideSignup::class)->withoutGlobalScope(AccountScope::class);
+    }
+
+    public function checklists(): HasMany
+    {
+        return $this->hasMany(BookingChecklist::class)->withoutGlobalScope(AccountScope::class);
+    }
+
+    public function checklistPhotos(): HasMany
+    {
+        return $this->hasMany(ChecklistPhoto::class)->withoutGlobalScope(AccountScope::class);
+    }
+
+    public function socialPosts(): HasMany
+    {
+        return $this->hasMany(SocialPost::class)->withoutGlobalScope(AccountScope::class);
     }
 
     public function stripTemplate(): BelongsTo
