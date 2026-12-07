@@ -138,12 +138,15 @@ Schedule::command('dagplan:afsluiten')
 /**
  * Dagelijks 07:30 (NL-tijd): samenvatting van alle booths per account → account-mailadres.
  * Handmatig testen: php artisan booth:daily-digest
+ *
+ * UITGEZET 2026-12-07 — booth-software-ontwikkeling uitgesteld naar januari.
+ * Weer aanzetten: onderstaand blok uit-commentariëren.
  */
-Schedule::command('booth:daily-digest')
-    ->dailyAt('07:30')
-    ->timezone('Europe/Amsterdam')
-    ->name('booth-dagoverzicht')
-    ->withoutOverlapping();
+// Schedule::command('booth:daily-digest')
+//     ->dailyAt('07:30')
+//     ->timezone('Europe/Amsterdam')
+//     ->name('booth-dagoverzicht')
+//     ->withoutOverlapping();
 
 /**
  * Dagelijks: mailadressen die gasten op de booth invulden wissen na de bewaartermijn
