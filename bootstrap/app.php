@@ -15,6 +15,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->validateCsrfTokens(except: [
             'boeking/*/betaling-webhook',
             'webhook/lead/*',
+            // Login-loze klant-design-tool: beveiligd door de onraadbare public_token in de URL,
+            // niet door CSRF. Voorkomt 419 "netwerkfout" bij o.a. logo/element uploaden wanneer
+            // de pagina lang openstaat (verlopen/niet-matchende csrf-token).
+            'boeking/*/ontwerp-tool/*',
         ]);
 
         // Booth-API: machine-to-machine authenticatie per token

@@ -495,7 +495,11 @@ function dgUploadLogoDirect() {
 
     fetch(dgConfig.urls.logoUpload, {
         method: 'POST',
-        headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content },
+        headers: {
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content,
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+        },
         body: fd,
     })
     .then(r => r.json())
