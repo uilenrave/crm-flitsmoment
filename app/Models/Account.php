@@ -11,6 +11,7 @@ class Account extends Model
         'name', 'code', 'type', 'email', 'phone',
         'address', 'timezone', 'currency', 'status',
         'mollie_key', 'mollie_enabled', 'eboekhouden_enabled', 'eboekhouden_api_key',
+        'gemini_api_key', 'openai_api_key', 'strip_canva_enabled',
         'origin_address', 'travel_free_km', 'travel_cost_per_km',
         'booking_sequence', 'booking_sequence_year',
         'production_token', 'shift_durations', 'todo_settings', 'booth_defaults',
@@ -19,12 +20,32 @@ class Account extends Model
     protected $casts = [
         'mollie_enabled'       => 'boolean',
         'eboekhouden_enabled'  => 'boolean',
+        'strip_canva_enabled'  => 'boolean',
         'travel_free_km'       => 'integer',
         'travel_cost_per_km'   => 'decimal:2',
         'shift_durations'      => 'array',
         'todo_settings'        => 'array',
         'booth_defaults'       => 'array',
     ];
+
+    /** Gemini-key voor AI-generaties: account-eigen key of anders de globale config-key. */
+    public function getGeminiApiKey(): ?string
+    {
+        return $this->gemini_api_key ?: config('services.gemini.api_key');
+    }
+
+    /** OpenAI-key (o.a. logo/element vrijstellen): account-eigen key of anders de globale config-key. */
+    public function getOpenAiApiKey(): ?string
+    {
+        return $this->openai_api_key ?: config('services.openai_images.api_key');
+    }
+
+    /** Mag dit account het Canva/Photoshop-templatepad in het portaal tonen? */
+    public function canvaEnabled(): bool
+    {
+        // Default aan als de kolom (nog) niet bestaat of null is.
+        return $this->strip_canva_enabled === null ? true : (bool) $this->strip_canva_enabled;
+    }
 
     /**
      * Drempel voor een CRM-signaal in de takenapp, met fallback naar config/todo.php.

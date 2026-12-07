@@ -9,14 +9,23 @@ use RuntimeException;
 
 class GeminiImageProvider implements ImageGenerationProvider
 {
+    protected ?string $apiKeyOverride = null;
+
     public function name(): string
     {
         return 'gemini';
     }
 
+    public function withApiKey(?string $key): static
+    {
+        $clone = clone $this;
+        $clone->apiKeyOverride = $key ?: null;
+        return $clone;
+    }
+
     public function generate(string $prompt, array $referenceImagePaths = [], ?string $maskPath = null): GeneratedImage
     {
-        $apiKey = config('services.gemini.api_key');
+        $apiKey = $this->apiKeyOverride ?: config('services.gemini.api_key');
         $model = config('services.gemini.image_model');
 
         if (! $apiKey) {

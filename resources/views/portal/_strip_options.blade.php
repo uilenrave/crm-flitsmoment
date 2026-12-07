@@ -3,6 +3,8 @@
     $status = $booking->strip_status;
     $tpl    = $booking->stripTemplate;
     $canSwitch = ! in_array($status, ['accepted', 'ready']);
+    // Template-pad (Canva/Photoshop) per account aan/uit. Uit = alleen de AI-tool.
+    $canvaOn = $booking->account->canvaEnabled();
 
     $designEmail = 'ontwerp@flitsmoment.nl';
 
@@ -357,11 +359,12 @@
     {{-- ═══════════ STAP 1: HOE WIL JE ONTWERPEN? (2 kaarten) ═══════════ --}}
     @if($stripState === 'choose_method')
         <div class="strip-step-label">Fotostrip zelf ontwerpen</div>
-        <div class="strip-step-question">Hoe wil je je fotostrip-ontwerp maken?</div>
+        <div class="strip-step-question">{{ $canvaOn ? 'Hoe wil je je fotostrip-ontwerp maken?' : 'Ontwerp je fotostrip met onze AI-tool' }}</div>
 
         <form method="POST" action="{{ route('portal.strip-choose-path', $booking->public_token) }}" id="strip-method-form">
             @csrf
             <div class="strip-options">
+                @if($canvaOn)
                 <label class="strip-option" data-method="template">
                     <input type="radio" name="path" value="template" style="display:none;" onchange="stripSelectMethod(this)">
                     <span class="strip-option-radio"></span>
@@ -371,8 +374,9 @@
                         <span class="strip-option-desc">Kies een kant-en-klaar Canva-template (online, gratis) of download onze Photoshop-bestanden.</span>
                     </span>
                 </label>
-                <label class="strip-option" data-method="ai">
-                    <input type="radio" name="path" value="ai" style="display:none;" onchange="stripSelectMethod(this)">
+                @endif
+                <label class="strip-option {{ $canvaOn ? '' : 'is-selected' }}" data-method="ai">
+                    <input type="radio" name="path" value="ai" style="display:none;" onchange="stripSelectMethod(this)" @checked(!$canvaOn)>
                     <span class="strip-option-radio"></span>
                     <span class="strip-option-icon">✨</span>
                     <span class="strip-option-body">
@@ -382,7 +386,7 @@
                 </label>
             </div>
             <div class="strip-actions">
-                <button type="submit" class="strip-btn strip-btn-primary" id="strip-method-submit" disabled>
+                <button type="submit" class="strip-btn strip-btn-primary" id="strip-method-submit" @if($canvaOn) disabled @endif>
                     Volgende →
                 </button>
             </div>

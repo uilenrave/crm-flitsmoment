@@ -447,6 +447,11 @@ class PortalController extends Controller
             'path' => ['required', 'in:template,ai,photoshop,canva'],
         ]);
 
+        // Account zonder Canva/template-pad → altijd de AI-tool.
+        if (! $booking->account->canvaEnabled()) {
+            $validated['path'] = 'ai';
+        }
+
         if ($validated['path'] === 'ai') {
             $booking->update([
                 'strip_design_method' => 'ai',

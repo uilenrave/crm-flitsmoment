@@ -16,4 +16,10 @@ interface ImageGenerationProvider
     public function generate(string $prompt, array $referenceImagePaths = [], ?string $maskPath = null): GeneratedImage;
 
     public function name(): string;
+
+    /**
+     * Geeft een provider-instance terug die deze API-key gebruikt i.p.v. de globale config-key.
+     * Leeg/null = globale key. Muteert de gedeelde instance niet (clone).
+     */
+    public function withApiKey(?string $key): static;
 }

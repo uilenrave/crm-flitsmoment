@@ -137,6 +137,44 @@
             @endif
         </div>
 
+        {{-- Fotostrip-ontwerp & AI ──────────────────────────────────── --}}
+        <hr style="margin:1.25rem 0;border:none;border-top:1px solid #e2e8f0;">
+        <h3 style="font-size:.75rem;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin-bottom:1rem;">Fotostrip-ontwerp &amp; AI</h3>
+
+        <div class="form-group" style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;">
+            <label style="display:flex;align-items:center;gap:.5rem;cursor:pointer;margin:0;">
+                <input type="hidden" name="strip_canva_enabled" value="0">
+                <input type="checkbox" name="strip_canva_enabled" value="1" @checked($account->canvaEnabled())
+                    style="width:1.1rem;height:1.1rem;cursor:pointer;">
+                <span style="font-size:.875rem;font-weight:500;">Template-pad (Canva / Photoshop) tonen in het klantportaal</span>
+            </label>
+        </div>
+        <small style="color:#94a3b8;display:block;margin:-.5rem 0 1rem;">Staat dit uit, dan kan de klant alleen met de AI-tool ontwerpen (geen Canva/Photoshop-keuze).</small>
+
+        <div class="form-group">
+            <label>Gemini API key — AI-achtergronden <span style="font-weight:400;color:#94a3b8;">(laat leeg voor de gedeelde key)</span></label>
+            <input type="text" name="gemini_api_key"
+                value="{{ old('gemini_api_key_' . $account->id, $account->gemini_api_key) }}"
+                placeholder="AIza..."
+                style="font-family:monospace;">
+            @if(!$account->gemini_api_key)
+            <small style="color:#94a3b8;">Gebruikt nu: de gedeelde key. Vul een eigen key in om de AI-credits op je eigen Google-account af te rekenen.</small>
+            @else
+            <small style="color:#16a34a;">Eigen key ingesteld — AI-generaties worden op je eigen Google-account afgerekend.</small>
+            @endif
+        </div>
+
+        <div class="form-group">
+            <label>OpenAI API key — logo/element vrijstellen <span style="font-weight:400;color:#94a3b8;">(optioneel, laat leeg voor de gedeelde key)</span></label>
+            <input type="text" name="openai_api_key"
+                value="{{ old('openai_api_key_' . $account->id, $account->openai_api_key) }}"
+                placeholder="sk-..."
+                style="font-family:monospace;">
+            @if(!$account->openai_api_key)
+            <small style="color:#94a3b8;">Alleen nodig als je ook de functie "vrijstaand maken" (achtergrond weghalen) op je eigen account wilt afrekenen.</small>
+            @endif
+        </div>
+
         {{-- Reiskosten ──────────────────────────────────── --}}
         <hr style="margin:1.25rem 0;border:none;border-top:1px solid #e2e8f0;">
         <h3 style="font-size:.75rem;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin-bottom:1rem;">Reiskosten</h3>

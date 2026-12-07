@@ -9,14 +9,23 @@ use RuntimeException;
 
 class OpenAiImageProvider implements ImageGenerationProvider
 {
+    protected ?string $apiKeyOverride = null;
+
     public function name(): string
     {
         return 'openai';
     }
 
+    public function withApiKey(?string $key): static
+    {
+        $clone = clone $this;
+        $clone->apiKeyOverride = $key ?: null;
+        return $clone;
+    }
+
     public function generate(string $prompt, array $referenceImagePaths = [], ?string $maskPath = null): GeneratedImage
     {
-        $apiKey = config('services.openai_images.api_key');
+        $apiKey = $this->apiKeyOverride ?: config('services.openai_images.api_key');
         $model = config('services.openai_images.image_model');
 
         if (! $apiKey) {

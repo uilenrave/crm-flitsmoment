@@ -85,7 +85,7 @@ class DesignGenerationService
         $started = microtime(true);
         try {
             $manager = app(ImageGenerationManager::class);
-            $image   = $manager->driver('gemini')->generate($prompt, $refPaths, null);
+            $image   = $manager->driver('gemini')->withApiKey($this->accountApiKey($accountId, 'gemini'))->generate($prompt, $refPaths, null);
             $binary  = $this->coverCropToCanvas($image->binary, self::CANVAS_WIDTH, self::CANVAS_HEIGHT);
 
             $filename = 'design-generator/out/' . Str::random(24) . '.jpg';
@@ -394,6 +394,24 @@ class DesignGenerationService
      * zodat de AI het hele bedoelde element pakt i.p.v. iets binnenin te selecteren.
      * $accountId: het account dat de vrijstelling veroorzaakt, voor het verbruiksoverzicht.
      */
+    /**
+     * Account-eigen AI-key voor dit verbruik; null → de provider valt terug op de globale config-key.
+     * Zo betaalt elk account zijn eigen credits zodra er een key is ingesteld.
+     */
+    private function accountApiKey(?int $accountId, string $provider): ?string
+    {
+        $accountId = $accountId ?? auth()->user()?->account_id;
+        if (! $accountId) {
+            return null;
+        }
+        $account = \App\Models\Account::find($accountId);
+        if (! $account) {
+            return null;
+        }
+
+        return $provider === 'gemini' ? $account->gemini_api_key : $account->openai_api_key;
+    }
+
     public function cutoutLogo(
         string $localPath,
         ?int $accountId = null,
@@ -412,7 +430,7 @@ class DesignGenerationService
 
         try {
             $manager = app(ImageGenerationManager::class);
-            $image   = $manager->driver('openai')->generate($prompt, [$localPath], null);
+            $image   = $manager->driver('openai')->withApiKey($this->accountApiKey($accountId, 'openai'))->generate($prompt, [$localPath], null);
 
             $filename = 'design-generator/logos/' . Str::random(24) . '.' . $image->extension();
             Storage::disk('public')->put($filename, $image->binary);

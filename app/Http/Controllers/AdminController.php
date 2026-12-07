@@ -176,6 +176,9 @@ class AdminController extends Controller
             'mollie_enabled'       => ['nullable', 'boolean'],
             'eboekhouden_enabled'  => ['nullable', 'boolean'],
             'eboekhouden_api_key'  => ['nullable', 'string', 'max:255'],
+            'gemini_api_key'       => ['nullable', 'string', 'max:255'],
+            'openai_api_key'       => ['nullable', 'string', 'max:255'],
+            'strip_canva_enabled'  => ['nullable', 'boolean'],
             'origin_address'       => ['nullable', 'string', 'max:255'],
             'travel_free_km'       => ['nullable', 'integer', 'min:0'],
             'travel_cost_per_km'   => ['nullable', 'numeric', 'min:0'],
@@ -185,6 +188,7 @@ class AdminController extends Controller
 
         $data['mollie_enabled']      = $request->boolean('mollie_enabled');
         $data['eboekhouden_enabled'] = $request->boolean('eboekhouden_enabled');
+        $data['strip_canva_enabled'] = $request->boolean('strip_canva_enabled');
 
         // Basis-werktijden per shift-klus: alleen bekende acties, als integers
         if (isset($data['shift_durations'])) {
@@ -199,6 +203,12 @@ class AdminController extends Controller
         }
         if (empty($data['eboekhouden_api_key'])) {
             $data['eboekhouden_api_key'] = null;
+        }
+        if (empty($data['gemini_api_key'])) {
+            $data['gemini_api_key'] = null;
+        }
+        if (empty($data['openai_api_key'])) {
+            $data['openai_api_key'] = null;
         }
 
         $account->update($data);
