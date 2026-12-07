@@ -488,19 +488,32 @@ document.addEventListener('change', function(e) {
 <script>
 // Boekingsnummer kopiëren naar klembord (rij niet openen)
 function copyBookingNumber(e, el) {
+    e.preventDefault();   // niet de boeking openen
     e.stopPropagation();
     const nr = el.dataset.copy || el.textContent.trim();
     const feedback = () => {
-        const orig = el.textContent;
-        el.textContent = '✓ ' + nr;
         el.style.color = '#16a34a';
-        setTimeout(() => { el.textContent = orig; el.style.color = ''; }, 1200);
+        setTimeout(() => { el.style.color = ''; }, 1200);
+        bkCopyToast('📋 ' + nr + ' gekopieerd');
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(nr).then(feedback).catch(() => copyFallback(nr, feedback));
     } else {
         copyFallback(nr, feedback);
     }
+}
+function bkCopyToast(msg) {
+    let t = document.getElementById('bk-copy-toast');
+    if (!t) {
+        t = document.createElement('div');
+        t.id = 'bk-copy-toast';
+        t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#16a34a;color:#fff;padding:.6rem 1.05rem;border-radius:.65rem;font-size:.9rem;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.22);z-index:99999;opacity:0;transition:opacity .15s;pointer-events:none;';
+        document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.style.opacity = '1';
+    clearTimeout(t._hideTimer);
+    t._hideTimer = setTimeout(() => { t.style.opacity = '0'; }, 1600);
 }
 function copyFallback(text, cb) {
     const ta = document.createElement('textarea');
