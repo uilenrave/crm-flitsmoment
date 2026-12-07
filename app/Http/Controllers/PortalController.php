@@ -697,22 +697,8 @@ class PortalController extends Controller
             'location_contact_phone' => $data['location_contact_phone'],
         ]);
 
-        // Korte notificatie naar de admin zodat je de info binnen hebt.
-        if ($booking->account->email) {
-            $labels = [
-                'ceremoniemeester' => 'Ceremoniemeester', 'eventmanager' => 'Eventmanager',
-                'eventlocatie' => 'Eventlocatie', 'wij_zelf' => 'Wij zelf (klant)', 'anders' => 'Anders',
-            ];
-            $rol   = $labels[$data['location_contact_type']] ?? $data['location_contact_type'];
-            $crm   = route('bookings.show', $booking->id);
-            app(MailService::class)->sendRaw(
-                $booking->account->email,
-                "📇 Contactpersoon op locatie — {$booking->customer_name} ({$booking->booking_number})",
-                "<p><strong>" . e($booking->customer_name) . "</strong> heeft de contactpersoon op locatie ingevuld voor boeking <strong>{$booking->booking_number}</strong>:</p>"
-                . "<p style='font-size:15px;'><strong>" . e($data['location_contact_name']) . "</strong> (" . e($rol) . ")<br>📞 " . e($data['location_contact_phone']) . "</p>"
-                . "<p><a href='{$crm}' style='display:inline-block;background:#2563eb;color:#fff;padding:.5rem 1rem;border-radius:.4rem;text-decoration:none;font-weight:600;'>Openen in CRM →</a></p>"
-            );
-        }
+        // (Geen automatische mail meer bij het invullen van de contactpersoon op locatie —
+        //  op verzoek uitgezet 2026-12-07. De gegevens staan gewoon op de boeking in het CRM.)
 
         return redirect()->route('portal.show', $token)->with('success', '✅ Contactpersoon op locatie opgeslagen.');
     }
