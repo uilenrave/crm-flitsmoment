@@ -3,8 +3,13 @@
 @section('title', $person->exists ? 'Medewerker bewerken' : 'Medewerker toevoegen')
 
 @section('content')
+@php
+    $fromGebruikers = old('return_to', request('from')) === 'gebruikers';
+    $backUrl   = $fromGebruikers ? route('admin.users') : route('staff.index');
+    $backLabel = $fromGebruikers ? 'Gebruikers' : 'Medewerkers';
+@endphp
 <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1.5rem;">
-    <a href="{{ route('staff.index') }}" style="color:#64748b;text-decoration:none;font-size:.875rem;">← Medewerkers</a>
+    <a href="{{ $backUrl }}" style="color:#64748b;text-decoration:none;font-size:.875rem;">← {{ $backLabel }}</a>
     <span style="color:#cbd5e1;">/</span>
     <h2 style="margin:0;font-size:1.1rem;font-weight:700;color:#1e293b;">
         {{ $person->exists ? 'Bewerken: '.$person->name : 'Medewerker toevoegen' }}
@@ -15,6 +20,8 @@
     <form method="POST" action="{{ $person->exists ? route('staff.update', $person) : route('staff.store') }}" enctype="multipart/form-data">
         @csrf
         @if($person->exists) @method('PUT') @endif
+        <input type="hidden" name="return_to" value="{{ old('return_to', request('from')) }}">
+        <input type="hidden" name="from" value="{{ old('return_to', request('from')) }}">{{-- behoudt context in de actie-URL bij validatiefouten --}}
 
         {{-- Profielfoto --}}
         <div class="form-group">
@@ -85,7 +92,7 @@
             <button type="submit" class="btn btn-primary">
                 {{ $person->exists ? 'Opslaan' : 'Toevoegen' }}
             </button>
-            <a href="{{ route('staff.index') }}" class="btn btn-secondary">Annuleren</a>
+            <a href="{{ $backUrl }}" class="btn btn-secondary">Annuleren</a>
         </div>
     </form>
 </div>

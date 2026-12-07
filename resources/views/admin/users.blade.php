@@ -104,6 +104,7 @@
                     </td>
                     <td>
                         <div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;">
+                            <a href="{{ route('staff.edit', ['staff' => $s, 'from' => 'gebruikers']) }}" class="btn btn-sm btn-secondary">✏️ Bewerken</a>
                             <button type="button" class="btn btn-sm btn-secondary" onclick="copyStaffLink(this, '{{ $link }}')">📋 Kopieer link</button>
                             <a href="{{ $link }}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary">↗ Openen</a>
                         </div>

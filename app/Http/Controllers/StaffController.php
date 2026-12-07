@@ -35,13 +35,29 @@ class StaffController extends Controller
         return redirect()->route('staff.index')->with('success', '✅ Medewerker toegevoegd.');
     }
 
-    public function edit(Staff $staff): View
+    /** Resolve staff zonder account-scope; HQ mag alle accounts, anderen alleen hun eigen. */
+    private function resolveStaff($id): Staff
     {
-        return view('staff.form', ['person' => $staff]);
+        $staff = Staff::withoutGlobalScopes()->findOrFail($id);
+        $user  = auth()->user();
+        abort_unless($user->account->type === 'headquarters' || $staff->account_id === $user->account_id, 403);
+        return $staff;
     }
 
-    public function update(Request $request, Staff $staff): RedirectResponse
+    /** Waar keren we naartoe terug na opslaan/verwijderen. */
+    private function redirectTarget(Request $request): string
     {
+        return $request->input('return_to') === 'gebruikers' ? 'admin.users' : 'staff.index';
+    }
+
+    public function edit(Request $request, $staff): View
+    {
+        return view('staff.form', ['person' => $this->resolveStaff($staff)]);
+    }
+
+    public function update(Request $request, $staff): RedirectResponse
+    {
+        $staff = $this->resolveStaff($staff);
         $data = $this->validatePayload($request);
         $data['is_active'] = $request->boolean('is_active', true);
 
@@ -60,16 +76,17 @@ class StaffController extends Controller
 
         $staff->update($data);
 
-        return redirect()->route('staff.index')->with('success', '✅ Medewerker bijgewerkt.');
+        return redirect()->route($this->redirectTarget($request))->with('success', '✅ Medewerker bijgewerkt.');
     }
 
-    public function destroy(Staff $staff): RedirectResponse
+    public function destroy(Request $request, $staff): RedirectResponse
     {
+        $staff = $this->resolveStaff($staff);
         if ($staff->photo_path) {
             Storage::disk('public')->delete($staff->photo_path);
         }
         $staff->delete();
-        return redirect()->route('staff.index')->with('success', '🗑 Medewerker verwijderd.');
+        return redirect()->route($this->redirectTarget($request))->with('success', '🗑 Medewerker verwijderd.');
     }
 
     private function validatePayload(Request $request): array
